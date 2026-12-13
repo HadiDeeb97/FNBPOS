@@ -145,6 +145,11 @@ public class FeatureService(IDbContextFactory<PosDbContext> factory, DeliverySer
                     p => p.Status == PurchaseOrderStatus.Ordered || p.Status == PurchaseOrderStatus.PartiallyReceived, ct);
                 return open > 0 ? Loc.T("Features.OrdersOpen", open) : null;
 
+            case Feature.OpenOrders:
+                // They are opened again and paid from the register's list, which would go out of sight.
+                var unpaid = await db.Orders.CountAsync(o => o.Status == OrderStatus.Open, ct);
+                return unpaid > 0 ? Loc.T("Features.UnpaidOrders", unpaid) : null;
+
             default:
                 return null;
         }

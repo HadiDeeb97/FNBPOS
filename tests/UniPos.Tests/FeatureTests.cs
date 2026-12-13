@@ -10,10 +10,11 @@ namespace UniPos.Tests;
 public class FeatureSetTests
 {
     [Fact]
-    public void A_store_not_set_up_has_everything_on()
+    public void A_store_not_set_up_has_everything_on_but_the_service_charge()
     {
+        // Nothing is added to a customer's bill before somebody chose it.
         var set = FeatureSet.Resolve(null, [], "till-1");
-        Assert.All(FeatureCatalog.All, f => Assert.True(set.IsOn(f)));
+        Assert.All(FeatureCatalog.All, f => Assert.Equal(f != Feature.ServiceCharge, set.IsOn(f)));
     }
 
     [Theory]
@@ -25,6 +26,18 @@ public class FeatureSetTests
     {
         var set = FeatureSet.Resolve(venue, [], null);
         Assert.Equal((delivery, purchasing), (set.Delivery, set.Purchasing));
+    }
+
+    [Theory]
+    [InlineData(Venue.Cafe, true)]
+    [InlineData(Venue.Restaurant, true)]
+    [InlineData(Venue.Bar, true)]
+    [InlineData(Venue.CounterService, false)]
+    [InlineData(Venue.FoodTruck, false)]
+    public void Places_where_people_pay_at_the_end_start_with_open_orders_service_and_tips(Venue venue, bool on)
+    {
+        var set = FeatureSet.Resolve(venue, [], null);
+        Assert.Equal((on, on, on), (set.OpenOrders, set.ServiceCharge, set.Tips));
     }
 
     [Fact]

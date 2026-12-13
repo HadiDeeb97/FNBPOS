@@ -18,6 +18,8 @@ public class Sale : Entity
     /// <summary>Sum of unit price x quantity before any discount.</summary>
     public decimal Subtotal { get; set; }
     public decimal DiscountTotal { get; set; }
+
+    /// <summary>Tax on the items and on the service charge.</summary>
     public decimal TaxTotal { get; set; }
     public decimal Total { get; set; }
 
@@ -35,6 +37,21 @@ public class Sale : Entity
     /// </summary>
     public decimal? TaxRate { get; set; }
     public bool? PricesIncludeTax { get; set; }
+
+    /// <summary>The service charge rate the sale was made with, in percent; 0 when none applied.</summary>
+    public decimal ServiceChargePercent { get; set; }
+
+    /// <summary>Service charge included in <see cref="Total"/>, as printed: with its tax when prices include tax, without it otherwise.</summary>
+    public decimal ServiceCharge { get; set; }
+
+    /// <summary>The part of <see cref="TaxTotal"/> that is on the service charge.</summary>
+    public decimal ServiceChargeTax { get; set; }
+
+    /// <summary>What the customer paid for service, tax included.</summary>
+    public decimal ServiceChargePaid => PricesIncludeTax == false ? ServiceCharge + ServiceChargeTax : ServiceCharge;
+
+    /// <summary>The manager who took the service charge off this sale; null when it applied as usual.</summary>
+    public int? ServiceChargeRemovedByUserId { get; set; }
 
     public DiscountType CartDiscountType { get; set; }
     public decimal CartDiscountValue { get; set; }
@@ -96,6 +113,9 @@ public class Sale : Entity
 
     public List<SaleLine> Lines { get; set; } = [];
     public List<Payment> Payments { get; set; } = [];
+
+    /// <summary>Tips added to card payments: charged to the card, but not part of <see cref="Total"/>.</summary>
+    public decimal TipTotal => Payments.Sum(p => p.Tip);
 
     private int? _itemCount;
 
@@ -178,6 +198,12 @@ public class Payment : Entity
 
     /// <summary>Amount applied to the sale (for cash this excludes change).</summary>
     public decimal Amount { get; set; }
+
+    /// <summary>
+    /// Tip charged to the card on top of <see cref="Amount"/>. Not a sale and not taxed: it belongs to the staff and is
+    /// paid out of the drawer when the shift closes.
+    /// </summary>
+    public decimal Tip { get; set; }
 
     public string? Reference { get; set; }
 }

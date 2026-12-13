@@ -39,6 +39,11 @@ public static class ReceiptBuilder
             .Where(p => p.Method is not (PaymentMethod.Cash or PaymentMethod.CashLbp))
             .Select(p => new ReceiptPayment(PaymentLabel(lang, p.Method, p.Reference), p.Amount))
             .ToList();
+        if (sale.TipTotal > 0)
+        {
+            payments.Add(new ReceiptPayment(R("Receipt.CardTip"), sale.TipTotal));
+            payments.Add(new ReceiptPayment(R("Receipt.CardCharged"), sale.Payments.Where(p => p.Method == PaymentMethod.Card).Sum(p => p.Amount + p.Tip)));
+        }
         if (sale.CashTendered > 0)
             payments.Add(new ReceiptPayment(PaymentLabel(lang, PaymentMethod.Cash, null), sale.CashTendered));
         if (sale.CashTenderedLbp > 0)
@@ -71,6 +76,8 @@ public static class ReceiptBuilder
             Tax = sale.TaxTotal,
             TaxRate = sale.TaxRate ?? s.TaxRate,
             PricesIncludeTax = sale.PricesIncludeTax ?? s.PricesIncludeTax,
+            ServiceCharge = sale.ServiceCharge,
+            ServiceChargePercent = sale.ServiceChargePercent,
             DeliveryFee = sale.DeliveryFee,
             Total = sale.Total,
             SecondaryTotal = secondaryTotal,
@@ -81,6 +88,49 @@ public static class ReceiptBuilder
             Footer = s.ReceiptFooter,
             CurrencySymbol = s.CurrencySymbol,
             IsCopy = isCopy,
+        };
+    }
+
+    /// <summary>The bill of an open order, before it is paid: what is on it and what it comes to now.</summary>
+    /// <param name="totals">From <see cref="OrderPricing"/>, as the register shows them.</param>
+    public static ReceiptDocument FromOrder(Order order, CartTotals totals, decimal serviceChargePercent, StoreSettings s, string cashier)
+    {
+        var lang = s.ReceiptLanguage;
+        string R(string key, params object?[] args) => Loc.Format(lang, key, args);
+
+        var extra = new List<string>();
+        if (s.ActiveLbpRate > 0) extra.Add(R("Receipt.Rate", s.ActiveLbpRate.ToString("N0")));
+        if (s.PrintNoteOnReceipt && !string.IsNullOrWhiteSpace(order.Notes)) extra.Add(R("Receipt.Note", order.Notes));
+
+        return new ReceiptDocument
+        {
+            Title = R("Receipt.BillTitle"),
+            Notice = R("Receipt.NotAReceipt"),
+            OrderNumber = order.OrderNumber,
+            OrderName = order.Label,
+            Language = lang,
+            StoreName = s.StoreName,
+            StoreAddress = s.Address,
+            StorePhone = s.Phone,
+            TaxNumber = s.TaxNumber,
+            Number = "",
+            Date = DateTime.Now,
+            Cashier = cashier,
+            Customer = order.Customer?.FullName,
+            Lines = order.Lines.Select((l, i) => new ReceiptLine(
+                l.ProductName, l.Options, l.Quantity, l.UnitPrice, totals.Lines[i].Discount, l.UnitPrice * l.Quantity)).ToList(),
+            Subtotal = totals.Subtotal,
+            Discount = totals.DiscountTotal,
+            ServiceCharge = totals.ServiceCharge,
+            ServiceChargePercent = serviceChargePercent,
+            Tax = totals.TaxTotal,
+            TaxRate = s.TaxRate,
+            PricesIncludeTax = s.PricesIncludeTax,
+            Total = totals.Total,
+            SecondaryTotal = s.ActiveLbpRate > 0 ? Lbp.Format(Lbp.ToPay(totals.Total, s.ActiveLbpRate, s.LbpRounding), lang) : null,
+            ExtraLines = extra,
+            Footer = s.ReceiptFooter,
+            CurrencySymbol = s.CurrencySymbol,
         };
     }
 
@@ -115,7 +165,9 @@ public static class ReceiptBuilder
             Cashier = cashier,
             Customer = sale.Customer?.FullName,
             Lines = lines,
-            Subtotal = ret.TotalRefund,
+            Subtotal = ret.TotalRefund - ret.ServiceChargeRefund,
+            ServiceCharge = ret.ServiceChargeRefund,
+            ServiceChargePercent = sale.ServiceChargePercent,
             Tax = ret.TaxRefund,
             TaxRate = s.TaxRate,
             PricesIncludeTax = true, // refunds always include the tax that was charged
@@ -168,6 +220,10 @@ public static class ReceiptBuilder
             Row(Loc.T("Reports.GrossSales"), M(sum.GrossSales)),
             Row(Loc.T("Common.Discounts"), M(-sum.Discounts)),
             Row(Loc.T("Common.Tax"), M(sum.Tax)),
+        ]);
+        if (sum.ServiceCharges != 0) lines.Add(Row(Loc.T("Report.ServiceCharges"), M(sum.ServiceCharges)));
+        lines.AddRange(
+        [
             Row(Loc.T("Reports.TotalSales"), M(sum.TotalSales)),
             rule,
             Loc.T("Common.Payments"),
@@ -175,6 +231,12 @@ public static class ReceiptBuilder
         foreach (var method in Enum.GetValues<PaymentMethod>())
             if (sum.Payments.TryGetValue(method, out var amount))
                 lines.Add(Row("  " + Loc.EnumText(method), M(amount)));
+        if (sum.CardTips > 0)
+        {
+            lines.Add(Row("  " + Loc.T("Report.CardTips"), M(sum.CardTips)));
+            if (sum.ClosedAt is not null && sum.TipsOwed > 0) lines.Add(Row("  " + Loc.T("Report.TipsOwed"), M(sum.TipsOwed)));
+        }
+        if (sum.OpenOrders > 0) lines.Add(Row(Loc.T("Report.OpenOrders"), sum.OpenOrders.ToString()));
 
         lines.Add(rule);
         lines.Add(Loc.T("Report.Returns", sum.ReturnsCount));

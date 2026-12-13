@@ -19,6 +19,9 @@ public sealed class FeatureSet : IEquatable<FeatureSet>
     public bool KitchenTickets => IsOn(Feature.KitchenTickets);
     public bool OrderNumbers => IsOn(Feature.OrderNumbers);
     public bool Takeaway => IsOn(Feature.Takeaway);
+    public bool OpenOrders => IsOn(Feature.OpenOrders);
+    public bool ServiceCharge => IsOn(Feature.ServiceCharge);
+    public bool Tips => IsOn(Feature.Tips);
 
     /// <summary>
     /// The features on at <paramref name="tillId"/>: the till's own switch where it may have one, else the store's,

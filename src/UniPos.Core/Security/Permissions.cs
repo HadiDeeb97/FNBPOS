@@ -38,6 +38,12 @@ public enum Permission
 
     /// <summary>Erase a sale for good (stock back, balances reversed, the sale gone from history and reports).</summary>
     DeleteSales,
+
+    /// <summary>Take items that were already sent to the kitchen off an open order, or cancel the order.</summary>
+    VoidSentItems,
+
+    /// <summary>Take the service charge off an order.</summary>
+    RemoveServiceCharge,
 }
 
 public static class Permissions
@@ -69,6 +75,8 @@ public static class Permissions
         Permission.ViewCustomerSpending,
         Permission.SettleByTransfer,
         Permission.DeleteSales,
+        Permission.VoidSentItems,
+        Permission.RemoveServiceCharge,
     ];
 
     public static bool Has(UserRole role, Permission permission) => role switch

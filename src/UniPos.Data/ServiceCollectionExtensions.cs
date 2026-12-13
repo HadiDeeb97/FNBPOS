@@ -26,6 +26,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<InventoryService>();
         services.AddSingleton<CustomerService>();
         services.AddSingleton<SalesService>();
+        services.AddSingleton<OrderService>();
         services.AddSingleton<ReturnService>();
         services.AddSingleton<ShiftService>();
         services.AddSingleton<PurchaseOrderService>();

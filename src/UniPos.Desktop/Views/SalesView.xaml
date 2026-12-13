@@ -12,6 +12,8 @@
         <KeyBinding Key="F10" Command="{Binding ResumeCommand}" />
         <KeyBinding Key="F11" Command="{Binding OnlineOrderCommand}" />
         <KeyBinding Key="F12" Command="{Binding PayCommand}" />
+        <KeyBinding Key="S" Modifiers="Control" Command="{Binding KeepOpenCommand}" />
+        <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenOrdersCommand}" />
     </UserControl.InputBindings>
 
     <UserControl.Resources>
@@ -138,6 +140,29 @@
                 </DockPanel>
             </Border>
 
+            <!-- The open order on the register -->
+            <Border DockPanel.Dock="Top" Margin="0,0,0,12" CornerRadius="12" BorderThickness="1" Padding="14,10"
+                    Background="{StaticResource PrimaryLightBrush}" BorderBrush="{StaticResource PrimaryBrush}"
+                    Visibility="{Binding HasOrder, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                        <Button Content="{l:T Orders.Split}" Command="{Binding SplitBillCommand}" ToolTip="{l:T Orders.SplitTip}" Margin="0,0,8,0" />
+                        <Button Content="{l:T Orders.Cancel}" Command="{Binding CancelOrderCommand}" Foreground="{StaticResource DangerBrush}" Margin="0" />
+                    </WrapPanel>
+                    <TextBlock Text="&#xE8A5;" Style="{StaticResource Icon}" FontSize="18" Foreground="{StaticResource PrimaryDarkBrush}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding ActiveOrder.Label}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}" TextTrimming="CharacterEllipsis" />
+                            <Border Style="{StaticResource Chip}" Background="{StaticResource SuccessLightBrush}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                    Visibility="{Binding IsBillPrinted, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{l:T Orders.BillPrinted}" FontSize="11.5" FontWeight="SemiBold" Foreground="#166534" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="{Binding OrderInfo}" Style="{StaticResource MutedText}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                 <Button x:Name="ShowBrowseButton" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE8FD;" Width="44" Height="44" Margin="0,0,8,0" Focusable="False"
                         Click="OnShowBrowseClick" ToolTip="{l:T Register.ToggleBrowse}" Visibility="Collapsed"
@@ -152,7 +177,7 @@
 
             <!-- Line actions -->
             <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-                <Button DockPanel.Dock="Right" Content="{l:T Register.ClearSale}" Style="{StaticResource GhostButton}" Foreground="{StaticResource DangerBrush}"
+                <Button DockPanel.Dock="Right" Content="{Binding ClearText}" Style="{StaticResource GhostButton}" Foreground="{StaticResource DangerBrush}"
                         Command="{Binding ClearCartCommand}" Margin="0" />
                 <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Command="{Binding OpenDrawerCommand}" Margin="0,0,8,0"
                         ToolTip="{l:T Drawer.OpenTip}" Visibility="{Binding HasCashDrawer, Converter={StaticResource BoolToVis}}">
@@ -194,6 +219,10 @@
                                             <TextBlock Text="{Binding Note, StringFormat={l:T Register.LineNoteShown}}" FontSize="12.5" FontStyle="Italic"
                                                        Foreground="{StaticResource PrimaryDarkBrush}" TextWrapping="Wrap" TextTrimming="None" Margin="0,2,0,0"
                                                        Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
+                                            <Border Style="{StaticResource Chip}" Padding="7,1" Margin="0,3,0,0" Background="{StaticResource HoverBrush}" HorizontalAlignment="Left"
+                                                    Visibility="{Binding IsSent, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{l:T Orders.SentItem}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource MutedTextBrush}" />
+                                            </Border>
                                             <Border Style="{StaticResource Chip}" Padding="7,1" Margin="0,3,0,0" Background="{StaticResource DangerLightBrush}" HorizontalAlignment="Left"
                                                     Visibility="{Binding IsBelowCost, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="{Binding BelowCostText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}" />
@@ -223,9 +252,11 @@
                                         <Border Background="{StaticResource HoverBrush}" CornerRadius="10" HorizontalAlignment="Center" Padding="2">
                                             <StackPanel Orientation="Horizontal">
                                                 <Button Content="−" Style="{StaticResource IconButton}" FontFamily="{DynamicResource UiFont}" FontSize="16" Width="30" Height="30"
+                                                        Visibility="{Binding IsSent, Converter={StaticResource BoolToVis}, ConverterParameter=invert}"
                                                         Command="{Binding DataContext.DecreaseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                                                 <TextBlock Text="{Binding Quantity}" MinWidth="30" TextAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
                                                 <Button Content="+" Style="{StaticResource IconButton}" FontFamily="{DynamicResource UiFont}" FontSize="16" Width="30" Height="30"
+                                                        Visibility="{Binding IsSent, Converter={StaticResource BoolToVis}, ConverterParameter=invert}"
                                                         Command="{Binding DataContext.IncreaseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                                             </StackPanel>
                                         </Border>
@@ -427,6 +458,24 @@
                         </Grid>
                     </Button>
                 </UniformGrid>
+                <!-- Pay later: keep the order open (or send what was added to it), the list of open orders, and the bill -->
+                <UniformGrid Columns="3" Margin="0,0,-8,0" Visibility="{Binding ShowOpenOrders, Converter={StaticResource BoolToVis}}">
+                    <Button Command="{Binding KeepOpenCommand}" ToolTip="{Binding KeepOpenTip}" IsEnabled="{Binding HasItems}" Margin="0,0,8,8" Padding="6,0" MinHeight="44">
+                        <TextBlock Text="{Binding KeepOpenText}" TextAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold" />
+                    </Button>
+                    <Button Command="{Binding OpenOrdersCommand}" ToolTip="{l:T Orders.ListTip}" Margin="0,0,8,8" Padding="6,0" MinHeight="44">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" Style="{StaticResource Badge}" Margin="6,0,0,0" VerticalAlignment="Center"
+                                    Visibility="{Binding OpenOrderCount, Converter={StaticResource HasValueToVis}}">
+                                <TextBlock Text="{Binding OpenOrderCount}" Foreground="White" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock Text="{l:T Orders.ButtonList}" TextAlignment="Center" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Button>
+                    <Button Command="{Binding PrintBillCommand}" Margin="0,0,8,8" Padding="6,0" MinHeight="44">
+                        <TextBlock Text="{l:T Orders.ButtonBill}" TextAlignment="Center" TextWrapping="Wrap" />
+                    </Button>
+                </UniformGrid>
                 <Button Style="{StaticResource BigPayButton}" Command="{Binding PayCommand}" IsEnabled="{Binding HasItems}" Margin="0,4,0,0"
                         HorizontalContentAlignment="Stretch">
                     <DockPanel LastChildFill="False">
@@ -454,6 +503,17 @@
                     </DockPanel>
                     <TextBlock Text="{Binding CartDiscountDisplay}" Style="{StaticResource MutedText}" FontSize="11.5"
                                Visibility="{Binding CartDiscountDisplay, Converter={StaticResource HasValueToVis}}" />
+                    <DockPanel Margin="0,4" Visibility="{Binding ShowServiceCharge, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding Totals.ServiceCharge, Converter={StaticResource Money}}" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding ServiceChargeLabel}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
+                            <Button Style="{StaticResource LinkButton}" Command="{Binding ToggleServiceChargeCommand}" Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center"
+                                    Content="{l:T Common.Remove}" ToolTip="{l:T Orders.ServiceRemoveTip}"
+                                    Visibility="{Binding IsServiceChargeRemoved, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+                            <Button Style="{StaticResource LinkButton}" Command="{Binding ToggleServiceChargeCommand}" Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center"
+                                    Content="{l:T Orders.ServiceRestore}" Visibility="{Binding IsServiceChargeRemoved, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </DockPanel>
                     <DockPanel Margin="0,4">
                         <TextBlock Text="{Binding Totals.TaxTotal, Converter={StaticResource Money}}" DockPanel.Dock="Right" />
                         <TextBlock Text="{Binding TaxLabel}" Style="{StaticResource MutedText}" />

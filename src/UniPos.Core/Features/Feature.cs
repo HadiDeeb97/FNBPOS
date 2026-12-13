@@ -21,12 +21,21 @@ public enum Feature
 
     /// <summary>The register asks "eat in" or "takeaway", printed on the tickets so the kitchen packs it.</summary>
     Takeaway,
+
+    /// <summary>Orders that stay open and are paid later, with a printed bill that can be split.</summary>
+    OpenOrders,
+
+    /// <summary>A percentage added to eat-in orders.</summary>
+    ServiceCharge,
+
+    /// <summary>Tips on card payments, paid out of the drawer when the shift closes.</summary>
+    Tips,
 }
 
 /// <summary>The kind of place the POS runs in; it decides which features are on until an admin changes them.</summary>
 public enum Venue
 {
-    /// <summary>Every feature on; the manager picks.</summary>
+    /// <summary>Every feature on except the service charge; the manager picks.</summary>
     Custom = 0,
 
     /// <summary>Crepe shop, fast food, juice bar: order and pay at the counter.</summary>
@@ -58,7 +67,7 @@ public static class Presets
     public static IReadOnlyList<Venue> All { get; } =
         [Venue.CounterService, Venue.Cafe, Venue.Restaurant, Venue.Bar, Venue.FoodTruck, Venue.Custom];
 
-    /// <summary>Whether <paramref name="feature"/> is on for <paramref name="venue"/>; a store not set up yet has everything on.</summary>
+    /// <summary>Whether <paramref name="feature"/> is on for <paramref name="venue"/>; a store not set up yet has everything on but the service charge.</summary>
     public static bool IsOn(Venue? venue, Feature feature) => (venue, feature) switch
     {
         // Drinks are served on the spot; a food truck moves and buys at the market.
@@ -69,6 +78,10 @@ public static class Presets
         (Venue.Bar, Feature.Takeaway) => false,
         (Venue.Bar, Feature.OrderNumbers) => false,
         (Venue.Restaurant, Feature.OrderNumbers) => false,
+        // Counter service: everyone pays when they order.
+        (Venue.CounterService or Venue.FoodTruck, Feature.OpenOrders or Feature.ServiceCharge or Feature.Tips) => false,
+        // Money added to the customer's bill is never a surprise: only where the kind of place was chosen and usually has it.
+        (null or Venue.Custom, Feature.ServiceCharge) => false,
         _ => true,
     };
 }

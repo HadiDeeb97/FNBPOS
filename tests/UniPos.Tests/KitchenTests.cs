@@ -42,7 +42,10 @@ public class KitchenTests
 
         // Yesterday's orders don't count.
         await using (var ctx = await db.Factory.CreateDbContextAsync())
+        {
             await ctx.Sales.ExecuteUpdateAsync(s => s.SetProperty(x => x.OrderDay, DateTime.Today.AddDays(-1)));
+            await ctx.DailyOrderNumbers.ExecuteUpdateAsync(s => s.SetProperty(x => x.Day, DateTime.Today.AddDays(-1)));
+        }
         Assert.Equal(1, (await db.Sales.CompleteSaleAsync(Order(db, new CheckoutLine(crepe.Id, 1)))).OrderNumber);
     }
 

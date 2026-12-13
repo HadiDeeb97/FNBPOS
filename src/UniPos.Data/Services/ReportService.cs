@@ -83,6 +83,12 @@ public sealed record SalesReport
 
     /// <summary>Delivery charges collected on online orders (part of <see cref="TotalSales"/>).</summary>
     public decimal DeliveryFees { get; init; }
+
+    /// <summary>Service charge on eat-in orders (part of <see cref="TotalSales"/>).</summary>
+    public decimal ServiceCharges { get; init; }
+
+    /// <summary>Tips on card payments: the staff's, not part of <see cref="TotalSales"/>.</summary>
+    public decimal CardTips { get; init; }
     public IReadOnlyList<DailySales> ByDay { get; init; } = [];
     public IReadOnlyList<HourlySales> ByHour { get; init; } = [];
     public IReadOnlyList<NamedAmount> TopCustomers { get; init; } = [];
@@ -178,7 +184,7 @@ public class ReportService(IDbContextFactory<PosDbContext> factory)
             .Select(g => new
             {
                 Count = g.Count(), Total = g.Sum(s => s.Total), Tax = g.Sum(s => s.TaxTotal), Gross = g.Sum(s => s.Subtotal),
-                Discounts = g.Sum(s => s.DiscountTotal), Fees = g.Sum(s => s.DeliveryFee),
+                Discounts = g.Sum(s => s.DiscountTotal), Fees = g.Sum(s => s.DeliveryFee), Service = g.Sum(s => s.ServiceCharge),
             })
             .FirstOrDefaultAsync(ct);
         var voided = await periodSales.CountAsync(s => s.Status != SaleStatus.Completed, ct);
@@ -230,7 +236,7 @@ public class ReportService(IDbContextFactory<PosDbContext> factory)
         var payments = await db.Payments.AsNoTracking()
             .Where(p => p.Sale!.CreatedAt >= from && p.Sale.CreatedAt < to && p.Sale.Status == SaleStatus.Completed)
             .GroupBy(p => p.Method)
-            .Select(g => new { Method = g.Key, Amount = g.Sum(p => p.Amount), Count = g.Count() })
+            .Select(g => new { Method = g.Key, Amount = g.Sum(p => p.Amount), Tips = g.Sum(p => p.Tip), Count = g.Count() })
             .ToListAsync(ct);
 
         var returns = await db.Returns.AsNoTracking()
@@ -317,6 +323,8 @@ public class ReportService(IDbContextFactory<PosDbContext> factory)
                 .OrderByDescending(x => x.Amount)),
 
             DeliveryFees = totals?.Fees ?? 0m,
+            ServiceCharges = totals?.Service ?? 0m,
+            CardTips = payments.Sum(p => p.Tips),
 
             ByChannel = WithShares(byChannel
                 .Select(x => new NamedAmount(Loc.EnumText(x.Key), channelItems.GetValueOrDefault(x.Key), x.Total, x.Count))

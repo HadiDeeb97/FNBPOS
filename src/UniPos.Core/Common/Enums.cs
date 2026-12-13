@@ -150,6 +150,25 @@ public enum OrderType
     Delivery = 2,
 }
 
+public enum OrderStatus
+{
+    Open = 0,
+
+    /// <summary>Paid: it became a sale.</summary>
+    Paid = 1,
+    Cancelled = 2,
+}
+
+/// <summary>What a kitchen ticket tells the station.</summary>
+public enum TicketKind
+{
+    /// <summary>Make these items.</summary>
+    Order = 0,
+
+    /// <summary>Don't make these items: they were taken off the order.</summary>
+    Void = 1,
+}
+
 /// <summary>Where a sale came from.</summary>
 public enum SalesChannel
 {

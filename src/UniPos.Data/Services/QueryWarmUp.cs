@@ -8,7 +8,8 @@ namespace UniPos.Data.Services;
 public class QueryWarmUp(
     ProductService products, InventoryService inventory, CustomerService customers, SalesService sales,
     ReturnService returns, ReportService reports, CategoryService categories, SupplierService suppliers,
-    ShiftService shifts, PurchaseOrderService purchaseOrders, BackupService backups, DeliveryService deliveries)
+    ShiftService shifts, PurchaseOrderService purchaseOrders, BackupService backups, DeliveryService deliveries,
+    OrderService orders)
 {
     public async Task RunAsync(CancellationToken ct = default)
     {
@@ -28,6 +29,7 @@ public class QueryWarmUp(
             () => customers.SearchAsync("70000000", ct: ct), // phone-number shape
             () => customers.GetRegionsAsync(ct),
             () => sales.GetHeldAsync(ct),
+            () => orders.GetOpenAsync(ct: ct),
             () => sales.SearchAsync(today, tomorrow, ct: ct),
             () => sales.SearchAsync(today, tomorrow, "~", ct: ct),
             () => sales.SearchAsync(today, tomorrow, "70000000", ct: ct),

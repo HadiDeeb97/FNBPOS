@@ -19,9 +19,16 @@ public sealed record ReceiptDocument
 
     /// <summary>The order's number for the day, printed big at the top so the customer knows what is called; null for none.</summary>
     public int? OrderNumber { get; init; }
+
+    /// <summary>A line right under the title ("Not a receipt" on a bill); null for none.</summary>
+    public string? Notice { get; init; }
+
+    /// <summary>What an open order is called ("Rami"), on its bill; null for none.</summary>
+    public string? OrderName { get; init; }
     public string? StoreAddress { get; init; }
     public string? StorePhone { get; init; }
     public string? TaxNumber { get; init; }
+    /// <summary>The receipt number; empty on a bill, which has none yet.</summary>
     public required string Number { get; init; }
     public required DateTime Date { get; init; }
     public required string Cashier { get; init; }
@@ -33,6 +40,10 @@ public sealed record ReceiptDocument
     public decimal Tax { get; init; }
     public decimal TaxRate { get; init; }
     public bool PricesIncludeTax { get; init; }
+    /// <summary>Service charge (already in <see cref="Total"/>), and its rate in percent.</summary>
+    public decimal ServiceCharge { get; init; }
+    public decimal ServiceChargePercent { get; init; }
+
     /// <summary>Delivery charge for an online order (already in <see cref="Total"/>).</summary>
     public decimal DeliveryFee { get; init; }
     public decimal Total { get; init; }

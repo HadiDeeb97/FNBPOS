@@ -6,6 +6,7 @@ using UniPos.Core.Localization;
 namespace UniPos.Data.Services;
 
 /// <summary>A ticket for the Kitchen page, with what it needs to print again.</summary>
+/// <param name="ReceiptNumber">Empty while its order is still open.</param>
 public sealed record TicketRow(KitchenTicket Ticket, string Station, string? StationPrinter, string ReceiptNumber);
 
 /// <summary>
@@ -67,6 +68,10 @@ public class KitchenService(IDbContextFactory<PosDbContext> factory)
     public Task<List<TicketRow>> GetForSaleAsync(int saleId, CancellationToken ct = default) =>
         QueryAsync(q => q.Where(t => t.SaleId == saleId), ct);
 
+    /// <summary>The tickets just saved with an open order.</summary>
+    public Task<List<TicketRow>> GetByIdsAsync(IReadOnlyList<int> ids, CancellationToken ct = default) =>
+        QueryAsync(q => q.Where(t => ids.Contains(t.Id)), ct);
+
     /// <summary>Tickets made between two times, the ones not printed first; <paramref name="notPrintedOnly"/> for just those.</summary>
     public Task<List<TicketRow>> GetAsync(DateTime from, DateTime to, bool notPrintedOnly = false, CancellationToken ct = default) =>
         QueryAsync(q => q.Where(t => t.CreatedAt >= from && t.CreatedAt < to && (!notPrintedOnly || t.PrintedAt == null)), ct);
@@ -80,9 +85,9 @@ public class KitchenService(IDbContextFactory<PosDbContext> factory)
             .OrderBy(t => t.PrintedAt == null ? 0 : 1).ThenByDescending(t => t.CreatedAt).ThenBy(t => t.Id)
             .Take(500)
             .ToListAsync(ct);
-        var saleIds = tickets.Select(t => t.SaleId).Distinct().ToList();
+        var saleIds = tickets.Select(t => t.SaleId).OfType<int>().Distinct().ToList();
         var receipts = await db.Sales.AsNoTracking().Where(s => saleIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.ReceiptNumber, ct);
-        return tickets.Select(t => new TicketRow(t, t.Station?.Name ?? "", t.Station?.PrinterName, receipts.GetValueOrDefault(t.SaleId) ?? "")).ToList();
+        return tickets.Select(t => new TicketRow(t, t.Station?.Name ?? "", t.Station?.PrinterName, (t.SaleId is { } id ? receipts.GetValueOrDefault(id) : null) ?? "")).ToList();
     }
 
     /// <summary>Tickets still waiting to print since the start of today (the number on the Kitchen menu item).</summary>

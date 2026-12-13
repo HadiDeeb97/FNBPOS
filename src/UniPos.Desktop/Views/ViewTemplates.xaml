@@ -32,6 +32,8 @@
     <DataTemplate DataType="{x:Type dlg:CustomerEditorViewModel}"><vd:CustomerEditorView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:CustomerPickerViewModel}"><vd:CustomerPickerView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:HeldSalesViewModel}"><vd:HeldSalesView /></DataTemplate>
+    <DataTemplate DataType="{x:Type dlg:OpenOrdersViewModel}"><vd:OpenOrdersView /></DataTemplate>
+    <DataTemplate DataType="{x:Type dlg:SplitBillViewModel}"><vd:SplitBillView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:DiscountViewModel}"><vd:DiscountView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:PaymentViewModel}"><vd:PaymentView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:ExchangeRateViewModel}"><vd:ExchangeRateView /></DataTemplate>

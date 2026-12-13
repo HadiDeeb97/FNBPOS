@@ -239,6 +239,7 @@ public sealed partial class ReportsViewModel(
             Row(Loc.T("Reports.GrossSales"), M(r.GrossSales)),
             Row(Loc.T("Common.Discounts"), M(-r.Discounts)),
             Row(Loc.T("Reports.TaxCollected"), M(r.Tax)),
+            Row(Loc.T("Reports.ServiceCharges"), M(r.ServiceCharges)),
             Row(Loc.T("Reports.TotalSalesInclTax"), M(r.TotalSales)),
             Row(Loc.T("Shift.Refunds"), M(-r.Refunds)),
             Row(Loc.T("Reports.NetRevenueExTax"), M(r.NetRevenue)),
@@ -250,6 +251,7 @@ public sealed partial class ReportsViewModel(
             Loc.T("Common.Payments"),
         };
         lines.AddRange(r.ByPaymentMethod.Select(p => Row("  " + p.Name, M(p.Amount))));
+        if (r.CardTips > 0) lines.Add(Row("  " + Loc.T("Reports.CardTips"), M(r.CardTips)));
         if (r.ByChannel.Any(c => c.Name != Loc.EnumText(Core.SalesChannel.InStore)))
         {
             lines.Add(new string('-', 42));

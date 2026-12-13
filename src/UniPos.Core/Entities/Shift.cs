@@ -53,6 +53,9 @@ public class Shift : Entity
     /// <summary>Times the drawer was opened with the "Open drawer" button (no sale), shown on the Z report.</summary>
     public int NoSaleOpenings { get; set; }
 
+    /// <summary>Orders still open (at any till) when this shift was closed, shown on the Z report; null while it is open.</summary>
+    public int? OpenOrdersAtClose { get; set; }
+
     public List<CashMovement> CashMovements { get; set; } = [];
 }
 
@@ -68,6 +71,9 @@ public class CashMovement : Entity
     public decimal Amount { get; set; }
     public CashCurrency Currency { get; set; }
     public string Reason { get; set; } = "";
+
+    /// <summary>The card tips paid out of the drawer when the shift closed.</summary>
+    public bool IsTipPayout { get; set; }
     public int UserId { get; set; }
 }
 

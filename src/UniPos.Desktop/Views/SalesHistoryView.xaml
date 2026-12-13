@@ -266,6 +266,7 @@
                         <StackPanel Grid.Row="2" Margin="0,12,0,0">
                             <DockPanel Margin="0,2"><TextBlock DockPanel.Dock="Right" Text="{Binding SelectedSale.Subtotal, Converter={StaticResource Money}}" /><TextBlock Text="{l:T Common.Subtotal}" Style="{StaticResource MutedText}" /></DockPanel>
                             <DockPanel Margin="0,2"><TextBlock DockPanel.Dock="Right" Text="{Binding SelectedSale.DiscountTotal, Converter={StaticResource Money}, StringFormat='-{0}'}" /><TextBlock Text="{l:T Common.Discounts}" Style="{StaticResource MutedText}" /></DockPanel>
+                            <DockPanel Margin="0,2" Visibility="{Binding SelectedSale.ServiceCharge, Converter={StaticResource HasValueToVis}}"><TextBlock DockPanel.Dock="Right" Text="{Binding SelectedSale.ServiceCharge, Converter={StaticResource Money}}" /><TextBlock Text="{l:T History.ServiceCharge}" Style="{StaticResource MutedText}" /></DockPanel>
                             <DockPanel Margin="0,2"><TextBlock DockPanel.Dock="Right" Text="{Binding SelectedSale.TaxTotal, Converter={StaticResource Money}}" /><TextBlock Text="{l:T Common.Tax}" Style="{StaticResource MutedText}" /></DockPanel>
                             <DockPanel Margin="0,2" Visibility="{Binding SelectedSale.DeliveryFee, Converter={StaticResource HasValueToVis}}"><TextBlock DockPanel.Dock="Right" Text="{Binding SelectedSale.DeliveryFee, Converter={StaticResource Money}}" /><TextBlock Text="{l:T History.DeliveryFee}" Style="{StaticResource MutedText}" /></DockPanel>
                             <Separator />
@@ -276,6 +277,10 @@
                                     <DataTemplate>
                                         <DockPanel Margin="0,2">
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding Amount, Converter={StaticResource Money}}" />
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,12,0" Visibility="{Binding Tip, Converter={StaticResource HasValueToVis}}">
+                                                <TextBlock Text="{l:T Payment.TipHint}" Style="{StaticResource MutedText}" Margin="0,0,5,0" />
+                                                <TextBlock Text="{Binding Tip, Converter={StaticResource Money}}" Style="{StaticResource MutedText}" />
+                                            </StackPanel>
                                             <TextBlock Text="{Binding Method, Converter={StaticResource EnumDisplay}}" />
                                             <!-- Card / wallet reference or auth code typed at the till -->
                                             <TextBlock Text="{Binding Reference, StringFormat='  ({0})'}" Style="{StaticResource MutedText}" TextWrapping="Wrap"

@@ -14,6 +14,10 @@ public sealed class KitchenPrinter(KitchenService kitchen, SettingsService setti
     public async Task<int> PrintSaleAsync(int saleId) =>
         await PrintAsync((await kitchen.GetForSaleAsync(saleId)).Where(r => !r.Ticket.IsPrinted));
 
+    /// <summary>Prints the tickets just saved with an open order; returns how many didn't print.</summary>
+    public async Task<int> PrintAsync(IReadOnlyList<int> ticketIds) =>
+        ticketIds.Count == 0 ? 0 : await PrintAsync(await kitchen.GetByIdsAsync(ticketIds));
+
     /// <summary>Prints the given tickets (again, for ones printed before); returns how many didn't print.</summary>
     public async Task<int> PrintAsync(IEnumerable<TicketRow> rows)
     {
@@ -22,7 +26,7 @@ public sealed class KitchenPrinter(KitchenService kitchen, SettingsService setti
         {
             var printer = LocalPreferences.Current.StationPrinters.GetValueOrDefault(row.Ticket.StationId) ?? row.StationPrinter;
             var lines = KitchenTicketFormatter.Format(row.Ticket, row.Station, row.ReceiptNumber, settings.Current.ReceiptWidth, settings.Current.ReceiptLanguage);
-            var error = PrintService.PrintTo(lines, printer, $"{row.Station} {row.ReceiptNumber}");
+            var error = PrintService.PrintTo(lines, printer, $"{row.Station} {row.ReceiptNumber}".Trim());
             try
             {
                 await kitchen.RecordPrintAsync(row.Ticket.Id, error);

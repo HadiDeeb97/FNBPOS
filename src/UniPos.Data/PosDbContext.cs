@@ -16,6 +16,11 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
     public DbSet<Station> Stations => Set<Station>();
     public DbSet<KitchenTicket> KitchenTickets => Set<KitchenTicket>();
     public DbSet<KitchenTicketLine> KitchenTicketLines => Set<KitchenTicketLine>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderLine> OrderLines => Set<OrderLine>();
+    public DbSet<OrderLineModifier> OrderLineModifiers => Set<OrderLineModifier>();
+    public DbSet<OrderVoid> OrderVoids => Set<OrderVoid>();
+    public DbSet<DailyOrderNumber> DailyOrderNumbers => Set<DailyOrderNumber>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SaleLine> SaleLines => Set<SaleLine>();
@@ -126,6 +131,8 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             e.HasIndex(x => x.PrintedAt);
             e.Property(x => x.CallName).HasMaxLength(60);
             e.Property(x => x.PrintError).HasMaxLength(500);
+            e.Property(x => x.VoidReason).HasMaxLength(200);
+            e.HasOne(x => x.Order).WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
             // A sale deleted for good takes its tickets with it.
             e.HasOne(x => x.Sale).WithMany().HasForeignKey(x => x.SaleId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Station).WithMany().HasForeignKey(x => x.StationId).OnDelete(DeleteBehavior.Restrict);
@@ -147,6 +154,59 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             e.HasIndex(x => x.SaleLineId);
             // An option deleted from the menu stays on the sales that had it, by name.
             e.HasOne<Modifier>().WithMany().HasForeignKey(x => x.ModifierId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<Order>(e =>
+        {
+            e.Property(x => x.Label).HasMaxLength(Services.OrderService.MaxLabelLength).IsRequired();
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.Property(x => x.CancelReason).HasMaxLength(200);
+            e.Property(x => x.ApprovedReductionPercent).HasPrecision(9, 4);
+            // The list of open orders, which every till reads often, and the orders of a split bill.
+            e.HasIndex(x => x.Status);
+            e.HasIndex(x => x.SplitFromOrderId);
+            // Two tills changing or paying the same order at once: the second save is refused.
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasOne(x => x.OpenedBy).WithMany().HasForeignKey(x => x.OpenedByUserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Sale).WithMany().HasForeignKey(x => x.SaleId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Lines).WithOne(l => l.Order).HasForeignKey(l => l.OrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Voids).WithOne(v => v.Order).HasForeignKey(v => v.OrderId).OnDelete(DeleteBehavior.Cascade);
+            e.Ignore(x => x.ServiceChargeRemoved);
+            e.Ignore(x => x.ItemCount);
+        });
+
+        b.Entity<OrderLine>(e =>
+        {
+            // The same lengths as a sale's lines, which they become.
+            e.Property(x => x.ProductName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Options).HasMaxLength(500).IsRequired();
+            e.Property(x => x.Note).HasMaxLength(200);
+            e.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Modifiers).WithOne(m => m.OrderLine).HasForeignKey(m => m.OrderLineId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<OrderLineModifier>(e =>
+        {
+            e.Property(x => x.GroupName).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.HasOne<Modifier>().WithMany().HasForeignKey(x => x.ModifierId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<OrderVoid>(e =>
+        {
+            e.Property(x => x.ProductName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Options).HasMaxLength(500).IsRequired();
+            e.Property(x => x.Reason).HasMaxLength(200).IsRequired();
+            e.HasIndex(x => x.At);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.ApprovedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<DailyOrderNumber>(e =>
+        {
+            e.HasKey(x => new { x.Day, x.Number });
+            e.Property(x => x.Number).ValueGeneratedNever();
         });
 
         b.Entity<Customer>(e =>
@@ -175,7 +235,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             // the index alone instead of looking up every sale.
             e.HasIndex(x => x.CreatedAt).IncludeProperties(x => new
             {
-                x.Status, x.Channel, x.Total, x.Subtotal, x.DiscountTotal, x.TaxTotal, x.DeliveryFee, x.UserId, x.CustomerId,
+                x.Status, x.Channel, x.Total, x.Subtotal, x.DiscountTotal, x.TaxTotal, x.DeliveryFee, x.ServiceCharge, x.UserId, x.CustomerId,
             });
             // A customer's total spent, visits and last visit (the customers list).
             e.HasIndex(x => x.CustomerId).IncludeProperties(x => new { x.Status, x.Total, x.CreatedAt });
@@ -194,6 +254,9 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             e.HasIndex(x => x.DeliveryReference);
             e.HasOne(x => x.DeliverySettlement).WithMany(d => d.Sales).HasForeignKey(x => x.DeliverySettlementId).OnDelete(DeleteBehavior.Restrict);
             e.Ignore(x => x.ItemCount);
+            e.Ignore(x => x.TipTotal);
+            e.Ignore(x => x.ServiceChargePaid);
+            e.Property(x => x.ServiceChargePercent).HasPrecision(9, 4);
             // Void, return and delivery settlement each check the sale wasn't voided or settled at another till meanwhile.
             e.Property(x => x.Status).IsConcurrencyToken();
             e.Property(x => x.DeliverySettlementId).IsConcurrencyToken();
@@ -224,7 +287,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
         });
 
         // Payment totals by method for a period.
-        b.Entity<Payment>(e => e.HasIndex(x => x.SaleId).IncludeProperties(x => new { x.Method, x.Amount }));
+        b.Entity<Payment>(e => e.HasIndex(x => x.SaleId).IncludeProperties(x => new { x.Method, x.Amount, x.Tip }));
 
         b.Entity<SaleReturn>(e =>
         {
@@ -310,6 +373,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
         {
             e.Property(x => x.TaxRate).HasPrecision(9, 4);
             e.Property(x => x.MaxCashierDiscountPercent).HasPrecision(9, 4);
+            e.Property(x => x.ServiceChargePercent).HasPrecision(9, 4);
             e.Property(x => x.LoyaltyPointsPerUnit).HasPrecision(18, 4);
             e.Property(x => x.LoyaltyPointValue).HasPrecision(18, 4);
             e.Property(x => x.ReceiptLanguage).HasMaxLength(10);
@@ -408,6 +472,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             {
                 case Product p: p.Version++; break;
                 case Customer c: c.Version++; break;
+                case Order o: o.Version++; break;
             }
         }
     }

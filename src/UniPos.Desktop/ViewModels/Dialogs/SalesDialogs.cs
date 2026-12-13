@@ -70,7 +70,8 @@ public sealed partial class DiscountViewModel(IDialogService dialogs, string tit
         decimal.TryParse(ValueText, NumberStyles.Number, CultureInfo.InvariantCulture, out v);
 }
 
-public sealed partial class TenderViewModel(PaymentMethod method, decimal amount, string? reference) : ObservableObject
+/// <param name="canTip">Tips are switched on: one can be added to a card payment.</param>
+public sealed partial class TenderViewModel(PaymentMethod method, decimal amount, string? reference, bool canTip = false) : ObservableObject
 {
     public PaymentMethod Method { get; } = method;
     public decimal Amount { get; } = amount;
@@ -80,6 +81,22 @@ public sealed partial class TenderViewModel(PaymentMethod method, decimal amount
     public partial string? Reference { get; set; } = reference;
 
     public bool TakesReference => Takes(Method);
+
+    public bool TakesTip { get; } = canTip && method == PaymentMethod.Card;
+
+    /// <summary>Added to what the card is charged; it isn't part of the sale.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Tip), nameof(ChargeText))]
+    public partial string TipText { get; set; } = "";
+
+    /// <summary>The tip typed; null when it isn't an amount.</summary>
+    public decimal? Tip =>
+        !TakesTip || string.IsNullOrWhiteSpace(TipText) ? 0
+        : PriceRules.TryParsePrice(TipText, out var tip) && tip >= 0 ? Money.Round(tip)
+        : null;
+
+    /// <summary>"Charge the card $23.00": what to key into the card machine, once there is a tip.</summary>
+    public string ChargeText => Tip is > 0 and var tip ? Loc.T("Payment.ChargeCard", CurrencyFormat.Format(Amount + tip)) : "";
 
     public static bool Takes(PaymentMethod method) => method is PaymentMethod.Card or PaymentMethod.MobileWallet or PaymentMethod.Delivery;
 }
@@ -94,9 +111,22 @@ public sealed partial class PaymentViewModel : DialogViewModelBase
 {
     private readonly StoreSettings _settings;
     private CashSettlement _cash = new();
+    private readonly bool _allowTips, _canSplit;
+    private readonly decimal _usedCredit, _usedPoints;
 
-    public PaymentViewModel(IDialogService dialogs, decimal total, Customer? customer, StoreSettings settings, bool allowDelivery = false) : base(dialogs)
+    /// <param name="allowTips">Tips are switched on at this till.</param>
+    /// <param name="canSplit">Offers to split the bill evenly (<see cref="SplitInto"/>).</param>
+    /// <param name="partText">"Part 2 of 3", while a bill split evenly is paid; null otherwise.</param>
+    /// <param name="usedCredit">Store credit and points (in dollars) already used on the other parts.</param>
+    public PaymentViewModel(
+        IDialogService dialogs, decimal total, Customer? customer, StoreSettings settings, bool allowDelivery = false, bool allowTips = false,
+        bool canSplit = false, string? partText = null, decimal usedCredit = 0, decimal usedPoints = 0) : base(dialogs)
     {
+        _allowTips = allowTips;
+        _canSplit = canSplit;
+        _usedCredit = usedCredit;
+        _usedPoints = usedPoints;
+        PartText = partText;
         AllowDelivery = allowDelivery;
         Total = total;
         Customer = customer;
@@ -127,6 +157,42 @@ public sealed partial class PaymentViewModel : DialogViewModelBase
     public decimal NonCashPaid => Tenders.Sum(t => t.Amount);
     public decimal CashDue => Math.Max(0, Total - NonCashPaid);
     public decimal CashDueLbp => Lbp.ToPay(CashDue, Rate, Rounding);
+
+    // ---- A bill split evenly ---------------------------------------------------------------
+
+    public string? PartText { get; }
+
+    /// <summary>Until something is paid on it: then it is this one payment.</summary>
+    public bool ShowSplit => _canSplit && Tenders.Count == 0;
+
+    /// <summary>The cashier asked to split the bill between this many people: the window closes and each part is paid on its own.</summary>
+    public int? SplitInto { get; private set; }
+
+    [RelayCommand]
+    private void SplitEvenly(int people)
+    {
+        if (people == 0) // "Other…"
+        {
+            if (Dialogs.PromptInt(Loc.T("Orders.Split"), Loc.T("Payment.SplitPrompt")) is not { } typed) return;
+            people = typed;
+        }
+        if (people is < 2 or > 50 || Total < people * 0.01m)
+        {
+            Dialogs.Warning(Loc.T("Payment.SplitRange"));
+            return;
+        }
+        SplitInto = people;
+        Close(false);
+    }
+
+    /// <summary>What was paid here, as one part of the sale (all of it when the bill isn't split).</summary>
+    public PaymentPart ToPart() => new(Total, Payments)
+    {
+        ChangeIn = EffectiveChangeIn, GiveChangeUsd = GiveChangeUsd, GiveChangeLbp = GiveChangeLbp,
+    };
+
+    public decimal CreditUsed => Used(PaymentMethod.StoreCredit);
+    public decimal PointsUsed => Used(PaymentMethod.LoyaltyPoints);
 
     // ---- Cash ------------------------------------------------------------------------------
 
@@ -249,8 +315,9 @@ public sealed partial class PaymentViewModel : DialogViewModelBase
 
     // ---- Card, wallet, credit, points ------------------------------------------------------
 
-    public decimal StoreCreditAvailable => Customer?.StoreCredit ?? 0;
-    public decimal LoyaltyValueAvailable => Customer is null ? 0 : Money.Round(Math.Floor(Customer.LoyaltyPoints * _settings.LoyaltyPointValue * 100) / 100);
+    public decimal StoreCreditAvailable => Math.Max(0, (Customer?.StoreCredit ?? 0) - _usedCredit);
+    public decimal LoyaltyValueAvailable => Customer is null ? 0
+        : Math.Max(0, Money.Round(Math.Floor(Customer.LoyaltyPoints * _settings.LoyaltyPointValue * 100) / 100) - _usedPoints);
     public bool CanUseStoreCredit => StoreCreditAvailable > 0;
     public bool CanUseLoyalty => LoyaltyValueAvailable > 0 && _settings.LoyaltyPointValue > 0;
     public string LoyaltyInfo => Customer is null ? "" : Loc.T("Payment.LoyaltyInfo", Customer.LoyaltyPoints, CurrencyFormat.Format(LoyaltyValueAvailable));
@@ -266,7 +333,7 @@ public sealed partial class PaymentViewModel : DialogViewModelBase
     {
         get
         {
-            var list = Tenders.Select(t => new PaymentInput(t.Method, t.Amount, Clean(t.Reference))).ToList();
+            var list = Tenders.Select(t => new PaymentInput(t.Method, t.Amount, Clean(t.Reference), t.Tip ?? 0)).ToList();
             if (TenderedUsd > 0) list.Add(new PaymentInput(PaymentMethod.Cash, Money.Round(TenderedUsd)));
             if (TenderedLbp > 0) list.Add(new PaymentInput(PaymentMethod.CashLbp, TenderedLbp));
             return list;
@@ -304,7 +371,7 @@ public sealed partial class PaymentViewModel : DialogViewModelBase
 
         if (method == PaymentMethod.Delivery && !AllowDelivery) return;
         var takesReference = TenderViewModel.Takes(method);
-        Tenders.Add(new TenderViewModel(method, Money.Round(amount), takesReference ? Clean(Reference) : null));
+        Tenders.Add(new TenderViewModel(method, Money.Round(amount), takesReference ? Clean(Reference) : null, _allowTips));
         if (takesReference) Reference = null;
     }
 
@@ -344,6 +411,18 @@ public sealed partial class PaymentViewModel : DialogViewModelBase
             open.Reference = pending;
             Reference = null;
         }
+        foreach (var tender in Tenders)
+        {
+            if (tender.Tip is not { } tip)
+            {
+                Dialogs.Warning(Loc.T("Prompt.InvalidNumber"));
+                return;
+            }
+            // A slip of the finger (50 for 5.0) is caught before the card is charged.
+            if (tip > tender.Amount / 2
+                && !Dialogs.Confirm(Loc.T("Payment.TipHigh", CurrencyFormat.Format(tip), CurrencyFormat.Format(tender.Amount))))
+                return;
+        }
         if (CashDue == 0 && (TenderedUsd > 0 || TenderedLbp > 0))
         {
             // Card, wallet or delivery already cover everything: this cash would all be "change" and is refused.
@@ -364,6 +443,7 @@ public sealed partial class PaymentViewModel : DialogViewModelBase
     private void OnTendersChanged()
     {
         OnPropertyChanged(nameof(NonCashPaid));
+        OnPropertyChanged(nameof(ShowSplit));
         OnPropertyChanged(nameof(CashDue));
         OnPropertyChanged(nameof(CashDueLbp));
         AmountText = CashDue.ToString("0.00");

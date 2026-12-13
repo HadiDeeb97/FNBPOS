@@ -284,6 +284,7 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
     /// </summary>
     private static async Task<bool> HasHistoryAsync(PosDbContext db, int productId, CancellationToken ct) =>
         await db.SaleLines.AnyAsync(l => l.ProductId == productId, ct)
+        || await db.OrderLines.AnyAsync(l => l.ProductId == productId, ct)
         || await db.PurchaseOrderLines.AnyAsync(l => l.ProductId == productId, ct)
         || await db.StockMovements.AnyAsync(m => m.ProductId == productId && m.Type != StockMovementType.InitialStock, ct);
 

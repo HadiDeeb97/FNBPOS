@@ -20,6 +20,9 @@ public static class KitchenTicketFormatter
             ReceiptFormatter.Center(stationName.ToUpperInvariant(), width),
             new string('=', width),
         };
+        // First, so nobody starts making what was just taken off.
+        if (ticket.Kind == TicketKind.Void) lines.Add(ReceiptFormatter.Center(T("Ticket.Void"), width));
+        else if (ticket.Round > 1) lines.Add(ReceiptFormatter.Center(T("Ticket.Added"), width));
         if (ticket.PrintCount > 0) lines.Add(ReceiptFormatter.Center(T("Ticket.Reprint"), width));
         if (ticket.OrderNumber is { } number) lines.Add(ReceiptFormatter.Center(T("Ticket.Order", number), width));
         lines.Add(ReceiptFormatter.Center(Loc.Get(language, $"Enum.OrderType.{ticket.OrderType}").ToUpperInvariant(), width));
@@ -36,6 +39,8 @@ public static class KitchenTicketFormatter
                 foreach (var l in ReceiptFormatter.Wrap("! " + item.Note.Trim(), width - 4)) lines.Add("    " + l);
         }
         lines.Add(rule);
+        if (!string.IsNullOrWhiteSpace(ticket.VoidReason))
+            foreach (var l in ReceiptFormatter.Wrap(T("Ticket.VoidReason", ticket.VoidReason.Trim()), width)) lines.Add(l);
         lines.Add(T("Ticket.Items", ticket.Lines.Sum(l => l.Quantity)));
         return lines;
     }

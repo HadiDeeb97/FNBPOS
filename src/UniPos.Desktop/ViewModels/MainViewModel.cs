@@ -229,6 +229,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             var features = await _features.GetAsync(Session.TillId);
             if (!features.Equals(Session.Features)) Session.Features = features;
             await RefreshKitchenBadgeAsync();
+            await _register.RefreshOpenOrdersAsync();
         }
         catch
         {

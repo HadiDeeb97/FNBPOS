@@ -25,6 +25,38 @@ public sealed partial class CartItemViewModel : ObservableObject
         Quantity = quantity;
     }
 
+    /// <summary>An item already on an open order, at the price it was ordered at: its quantity only changes by taking it off.</summary>
+    public CartItemViewModel(OrderLine line)
+    {
+        OrderLineId = line.Id;
+        ProductId = line.ProductId;
+        ProductName = line.ProductName;
+        OptionIds = line.Modifiers.Select(m => m.ModifierId).OfType<int>().ToList();
+        Options = line.Options;
+        Sku = "";
+        UnitPrice = line.UnitPrice;
+        ShelfPrice = line.MenuPrice;
+        UnitCost = line.UnitCost;
+        Quantity = line.Quantity;
+        Note = line.Note;
+        DiscountType = line.DiscountType;
+        DiscountValue = line.DiscountValue;
+        BelowCostApprovedAt = line.BelowCostApprovedAt;
+        _sent = line;
+    }
+
+    private readonly OrderLine? _sent;
+
+    /// <summary>The open order's line this shows; null for an item not sent yet.</summary>
+    public int? OrderLineId { get; }
+
+    /// <summary>Already sent to the kitchen with an open order.</summary>
+    public bool IsSent => OrderLineId is not null;
+
+    /// <summary>Its price or discount was changed here since the order was saved.</summary>
+    public bool IsEdited => _sent is { } line
+        && (line.UnitPrice != UnitPrice || line.DiscountType != DiscountType || line.DiscountValue != DiscountValue);
+
     public int ProductId { get; }
     public string ProductName { get; }
 
@@ -38,7 +70,7 @@ public sealed partial class CartItemViewModel : ObservableObject
 
     /// <summary>The same item with the same options and no note of its own: another one goes on this line.</summary>
     public bool IsSame(int productId, IReadOnlyCollection<int> optionIds) =>
-        ProductId == productId && Note is null && OptionIds.Count == optionIds.Count && OptionIds.All(optionIds.Contains);
+        !IsSent && ProductId == productId && Note is null && OptionIds.Count == optionIds.Count && OptionIds.All(optionIds.Contains);
 
     /// <summary>A note for the kitchen on this item ("well done"); printed on its ticket.</summary>
     [ObservableProperty]
@@ -114,7 +146,7 @@ public sealed partial class CartItemViewModel : ObservableObject
     /// <summary>What one brings in now, after its discounts and without tax.</summary>
     public decimal NetEach { get; private set; }
 
-    public bool NeedsBelowCostApproval => IsBelowCost && (BelowCostApprovedAt is not { } approved || NetEach < approved);
+    public bool NeedsBelowCostApproval => IsBelowCost && !PriceRules.IsStillApproved(NetEach, BelowCostApprovedAt);
 
     /// <summary>Counted in stock (packaged goods); items made to order have no stock to check.</summary>
     public bool TrackStock { get; }
@@ -150,7 +182,7 @@ public sealed partial class CartItemViewModel : ObservableObject
     {
         Discount = result.Discount;
         Total = result.Total;
-        NetEach = Quantity > 0 ? (result.Total - result.Tax) / Quantity : 0;
+        NetEach = PriceRules.NetEach(result, Quantity);
         IsBelowCost = PriceRules.IsBelowCost(result, Quantity, UnitCost);
     }
 }

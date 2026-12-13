@@ -4,6 +4,7 @@
              xmlns:core="clr-namespace:UniPos.Core;assembly=UniPos.Core"
              xmlns:l="clr-namespace:UniPos.Desktop.Localization"
              xmlns:infra="clr-namespace:UniPos.Desktop.Infrastructure"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              Width="880">
     <UserControl.Resources>
         <!-- Quick amount buttons under each cash box: each as wide as its amount (10,000,000 LBP needs more room than
@@ -21,6 +22,11 @@
         </Grid.ColumnDefinitions>
 
         <StackPanel>
+            <!-- Which part of a bill split evenly this is -->
+            <Border Style="{StaticResource Banner}" Margin="0,0,0,12" Visibility="{Binding PartText, Converter={StaticResource HasValueToVis}}">
+                <TextBlock Text="{Binding PartText}" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap" />
+            </Border>
+
             <!-- Cash: dollars and pounds side by side -->
             <TextBlock Text="{l:T Payment.CashCaption}" Style="{StaticResource Caption}" />
             <UniformGrid Rows="1">
@@ -104,6 +110,20 @@
                         <TextBlock Text="{Binding LoyaltyInfo, StringFormat={l:T Payment.RedeemPoints}}" />
                     </Button>
                 </UniformGrid>
+            </StackPanel>
+
+            <!-- The bill split evenly between people, each paying their part -->
+            <StackPanel Margin="0,14,0,0" Visibility="{Binding ShowSplit, Converter={StaticResource BoolToVis}}">
+                <Separator Margin="0,0,0,12" />
+                <TextBlock Text="{l:T Payment.SplitCaption}" Style="{StaticResource Caption}" />
+                <TextBlock Text="{l:T Payment.SplitHintEven}" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,2,0,6" />
+                <WrapPanel>
+                    <Button MinWidth="56" MinHeight="40" Margin="0,0,6,6" Command="{Binding SplitEvenlyCommand}"><Button.CommandParameter><sys:Int32>2</sys:Int32></Button.CommandParameter>2</Button>
+                    <Button MinWidth="56" MinHeight="40" Margin="0,0,6,6" Command="{Binding SplitEvenlyCommand}"><Button.CommandParameter><sys:Int32>3</sys:Int32></Button.CommandParameter>3</Button>
+                    <Button MinWidth="56" MinHeight="40" Margin="0,0,6,6" Command="{Binding SplitEvenlyCommand}"><Button.CommandParameter><sys:Int32>4</sys:Int32></Button.CommandParameter>4</Button>
+                    <Button MinWidth="56" MinHeight="40" Margin="0,0,6,6" Command="{Binding SplitEvenlyCommand}"><Button.CommandParameter><sys:Int32>5</sys:Int32></Button.CommandParameter>5</Button>
+                    <Button MinHeight="40" Margin="0,0,6,6" Padding="14,0" Content="{l:T Payment.SplitOther}" Command="{Binding SplitEvenlyCommand}"><Button.CommandParameter><sys:Int32>0</sys:Int32></Button.CommandParameter></Button>
+                </WrapPanel>
             </StackPanel>
         </StackPanel>
 
@@ -189,6 +209,12 @@
                                         <!-- Its own reference: typed here, or the reference box filled after pressing the button -->
                                         <TextBox Text="{Binding Reference, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Payment.ReferenceHint}" FontSize="12.5" Margin="0,4,0,2"
                                                  Visibility="{Binding TakesReference, Converter={StaticResource BoolToVis}}" />
+                                        <!-- A tip on the card: what to charge it in all is shown as it is typed -->
+                                        <DockPanel Margin="0,2,0,2" Visibility="{Binding TakesTip, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{l:T Payment.TipHint}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <TextBox Text="{Binding TipText, UpdateSourceTrigger=PropertyChanged}" Tag="$" FontSize="13" Width="80" />
+                                            <TextBlock Text="{Binding ChargeText}" FontWeight="SemiBold" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                        </DockPanel>
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
