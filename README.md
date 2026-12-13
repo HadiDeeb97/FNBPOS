@@ -1,4 +1,8 @@
-# Clothing Store POS
+# UniPOS
+
+> UniPOS is being turned from the Clothing Store POS into a point-of-sale system for any food & beverage venue
+> (crepe shop, café, restaurant, bar...). It has its own program name, database and folders, so it never touches a
+> Clothing Store POS on the same PC. Until that work is done, the features below are still the clothing store's.
 
 A Windows desktop point-of-sale system for clothing and fashion retail, built with **C# / .NET 10 (LTS) / WPF**, using MVVM with
 **Entity Framework Core + SQL Server**, so several tills can share one database.
@@ -27,16 +31,16 @@ A Windows desktop point-of-sale system for clothing and fashion retail, built wi
 ## Solution layout
 
 ```
-ClothingStorePOS.sln
-├── src/ClothingStore.Core      Domain entities, pricing engine, barcodes, receipt formatting, security (no dependencies)
-├── src/ClothingStore.Data      EF Core DbContext, migrations, business services, demo seed data
-├── src/ClothingStore.Desktop   WPF app (MVVM with CommunityToolkit.Mvvm, Microsoft.Extensions.Hosting for DI)
-├── tests/ClothingStore.Tests   xUnit tests for pricing, checkout, returns, inventory, purchasing, shifts and reports
+UniPOS.sln
+├── src/UniPos.Core      Domain entities, pricing engine, barcodes, receipt formatting, security (no dependencies)
+├── src/UniPos.Data      EF Core DbContext, migrations, business services, demo seed data
+├── src/UniPos.Desktop   WPF app (MVVM with CommunityToolkit.Mvvm, Microsoft.Extensions.Hosting for DI)
+├── tests/UniPos.Tests   xUnit tests for pricing, checkout, returns, inventory, purchasing, shifts and reports
 └── cloud/reports-worker        The online reports website (Cloudflare Worker + D1), published by the POS for each shop
 ```
 
 All business rules (stock checks, discount limits, payment validation, refunds, shift cash) live in the
-`ClothingStore.Data` services and are covered by tests. The UI only orchestrates them.
+`UniPos.Data` services and are covered by tests. The UI only orchestrates them.
 
 ## Getting started
 
@@ -46,13 +50,13 @@ The default connection string expects an Express instance named `SQLEXPRESS` on 
 authentication.
 
 ```powershell
-cd ClothingStorePOS
-dotnet run --project src/ClothingStore.Desktop
+cd FNBPOS
+dotnet run --project src/UniPos.Desktop
 ```
 
-Or open `ClothingStorePOS.sln` in Visual Studio 2026 (or Rider / VS Code with C# Dev Kit) and set **ClothingStore.Desktop** as the startup project.
+Or open `UniPOS.sln` in Visual Studio 2026 (or Rider / VS Code with C# Dev Kit) and set **UniPos.Desktop** as the startup project.
 
-On first launch the app creates the `ClothingStorePOS` database and its tables. The login it uses needs permission to create
+On first launch the app creates the `UniPOS` database and its tables. The login it uses needs permission to create
 a database (or create the empty database yourself and make the login its `db_owner`). A sample catalogue is loaded too,
 with 15 styles, 125 size/colour variants, customers and suppliers.
 
@@ -66,12 +70,12 @@ Demo data is loaded only by development (Debug) builds, or when `"SeedDemoData":
 the first run; a release build starts with an empty catalogue and only the `admin` account. If demo data was loaded,
 delete or deactivate the demo users once real accounts exist.
 
-### Configuration (`src/ClothingStore.Desktop/appsettings.json`)
+### Configuration (`src/UniPos.Desktop/appsettings.json`)
 
 ```jsonc
 {
   "ConnectionStrings": {
-    "Pos": "Server=.\\SQLEXPRESS;Database=ClothingStorePOS;Trusted_Connection=True;TrustServerCertificate=True"
+    "Pos": "Server=.\\SQLEXPRESS;Database=UniPOS;Trusted_Connection=True;TrustServerCertificate=True"
   },
   "Pos": {
     "SeedDemoData": true // optional: demo catalogue and users on first run (default: Debug builds only)
@@ -88,9 +92,9 @@ Step-by-step instructions (where to click, the exact commands, and a troubleshoo
 1. Install SQL Server Express on one PC (the "server", which can also be a till). In SQL Server Configuration Manager, enable
    TCP/IP for the instance, start the SQL Server Browser service and allow SQL Server through Windows Firewall.
 2. In a shop without a Windows domain, Windows authentication doesn't work between PCs, so enable mixed-mode authentication
-   and create a SQL login for the app (for example `pos`) that owns the `ClothingStorePOS` database.
+   and create a SQL login for the app (for example `pos`) that owns the `UniPOS` database.
 3. On every till, set `ConnectionStrings:Pos` in `appsettings.json` to point at that PC:
-   `Server=SHOP-PC\\SQLEXPRESS;Database=ClothingStorePOS;User Id=pos;Password=...;TrustServerCertificate=True`.
+   `Server=SHOP-PC\\SQLEXPRESS;Database=UniPOS;User Id=pos;Password=...;TrustServerCertificate=True`.
 
 Stock levels and customer balances use optimistic concurrency, so two tills selling the last unit at the same moment can't
 both succeed. The second gets a "please try again" message.
@@ -101,25 +105,25 @@ follow the database's collation, which is case-insensitive in a default SQL Serv
 ### Publishing a self-contained build
 
 ```powershell
-dotnet publish src/ClothingStore.Desktop -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+dotnet publish src/UniPos.Desktop -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 ```
 
 Copy the `publish` folder to the till PC. It does not need .NET installed.
 
-A release build needs your licensing public key in `src/ClothingStore.Desktop/licensing.json` (see **Licensing** below);
+A release build needs your licensing public key in `src/UniPos.Desktop/licensing.json` (see **Licensing** below);
 without it the build stops with an explanation. Add `-p:AllowUnlicensedBuild=true` to build one anyway (for testing).
 
 ### Licensing (selling the app)
 
 Each PC needs a license key signed by you. The key names the store, the PCs it is valid on and the last valid day.
 
-**License Maker** (`tools/ClothingStore.LicenseMaker`) is a small Windows app for you only (never give it to customers).
+**License Maker** (`tools/UniPos.LicenseMaker`) is a small Windows app for you only (never give it to customers).
 Build it once and keep the `publish` folder on your own PC:
 ```powershell
-dotnet publish tools/ClothingStore.LicenseMaker -c Release -r win-x64 --self-contained -o C:\LicenseMaker
+dotnet publish tools/UniPos.LicenseMaker -c Release -r win-x64 --self-contained -o C:\LicenseMaker
 ```
 
-1. **Once:** open License Maker, click **Create new keys…** and choose a folder (e.g. `Documents\POS Licenses`). Back
+1. **Once:** open License Maker, click **Create new keys…** and choose a folder (e.g. `Documents\UniPOS Licenses`; never the Clothing Store POS's key folder). Back
    that folder up: it holds `private.pem` (without it you can't renew anyone) and the customer list. Click **Copy public
    key for the app**, paste it into `licensing.json` (`"publicKey"`) with your name, phone and email so customers see
    how to reach you, then publish the POS.
@@ -133,7 +137,7 @@ dotnet publish tools/ClothingStore.LicenseMaker -c Release -r win-x64 --self-con
    day, so no days are lost.
 
 Keys made earlier with the command-line tool can be added to the list with **Add old keys…**. The command line still
-works too (`pos-license issue`, see `dotnet run --project tools/ClothingStore.LicenseTool`) and records into the same
+works too (`pos-license issue`, see `dotnet run --project tools/UniPos.LicenseTool`) and records into the same
 customer list next to `private.pem`.
 
 **On the customer's PC:** from 30 days before the last day, a banner (and a daily message) says how many days are left
@@ -261,8 +265,8 @@ next to the payment in Sales history.
   fails, the app says so and still opens.
 * If SQL Server isn't ready yet when the app starts (just after Windows starts), the app waits for it (up to about a
   minute and a half, showing "Waiting for SQL Server…") instead of failing.
-* Every backup gets its own file named with the date and time (`ClothingStorePOS_startup_20261007-091502-317.bak`,
-  `_shift_...`, `_auto_...`, and `ClothingStorePOS_20261007-...bak` for **Back up now**), so none replaces another.
+* Every backup gets its own file named with the date and time (`UniPOS_startup_20261007-091502-317.bak`,
+  `_shift_...`, `_auto_...`, and `UniPOS_20261007-...bak` for **Back up now**), so none replaces another.
   Automatic backups older than 30 days are deleted (the newest 10 always stay); **Back up now** files are never deleted.
   Deleting needs SQL Server administrator rights (the default with Windows sign-in on SQL Express); without them old
   files are simply kept.
@@ -293,10 +297,10 @@ next to the payment in Sales history.
 ## Development
 
 ```bash
-dotnet build ClothingStorePOS.sln
+dotnet build UniPOS.sln
 dotnet test                                   # needs a SQL Server, see below
 dotnet tool restore
-dotnet ef migrations add <Name> --project src/ClothingStore.Data --startup-project src/ClothingStore.Data
+dotnet ef migrations add <Name> --project src/UniPos.Data --startup-project src/UniPos.Data
 ```
 
 Each test creates and drops its own database on a real SQL Server. On Windows the tests use LocalDB
