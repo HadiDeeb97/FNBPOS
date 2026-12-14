@@ -53,8 +53,8 @@ public sealed partial class ReturnsViewModel(
     public string Title => Loc.T("Nav.Returns");
 
     public string[] ReasonPresets { get; } =
-        [Loc.T("Returns.Reason.WrongSize"), Loc.T("Returns.Reason.ChangedMind"), Loc.T("Returns.Reason.Defective"),
-         Loc.T("Returns.Reason.NotAsDescribed"), Loc.T("Returns.Reason.Gift"), Loc.T("Returns.Reason.Exchange")];
+        [Loc.T("Returns.Reason.WrongOrder"), Loc.T("Returns.Reason.Late"), Loc.T("Returns.Reason.NotGood"),
+         Loc.T("Returns.Reason.ChangedMind"), Loc.T("Returns.Reason.Exchange")];
 
     [ObservableProperty]
     public partial string ReceiptNumber { get; set; } = "";

@@ -35,7 +35,6 @@
   "History.SummaryReturns": "Returns",
   "History.SummarySales": "Sales",
   "History.SummaryVoided": "Voided",
-  "History.Variant": "Variant",
   "History.VoidPrompt": "Why is sale {0} being voided?\nStock will be returned and customer balances reversed.",
   "History.VoidSale": "Void sale",
   "History.Voided": "Sale {0} has been voided.",

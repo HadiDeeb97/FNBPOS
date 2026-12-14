@@ -218,7 +218,7 @@ public sealed partial class ReportsViewModel(
                         Report.ComboPicks.Select(x => new object?[] { x.Combo, x.Part, x.Item, x.Quantity, x.Extra }));
                     break;
                 case "removed":
-                    CsvExporter.Write(path, [Loc.T("Common.Date"), Loc.T("Reports.Order"), Loc.T("Common.Item"), Loc.T("Reports.Options"), Loc.T("Common.Qty"), Loc.T("Common.Amount"), Loc.T("Common.Reason"), Loc.T("Reports.RemovedBy"), Loc.T("Reports.ApprovedBy"), Loc.T("Reports.CancelledOrder")],
+                    CsvExporter.Write(path, [Loc.T("Common.Date"), Loc.T("Reports.Order"), Loc.T("Common.Item"), Loc.T("History.Options"), Loc.T("Common.Qty"), Loc.T("Common.Amount"), Loc.T("Common.Reason"), Loc.T("Reports.RemovedBy"), Loc.T("Reports.ApprovedBy"), Loc.T("Reports.CancelledOrder")],
                         Report.Removed.Select(x => new object?[] { x.At, x.Order, x.Item, x.Options, x.Quantity, x.Amount, x.Reason, x.By, x.ApprovedBy, Loc.T(x.OrderCancelled ? "Common.Yes" : "Common.No") }));
                     break;
                 case "voided":

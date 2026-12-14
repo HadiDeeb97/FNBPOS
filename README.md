@@ -1,74 +1,99 @@
 # UniPOS
 
-> UniPOS is being turned from the Clothing Store POS into a point-of-sale system for any food & beverage venue
-> (crepe shop, café, restaurant, bar...). It has its own program name, database and folders, so it never touches a
-> Clothing Store POS on the same PC. Until that work is done, the features below are still the clothing store's.
+A Windows point-of-sale system for places that serve food and drinks: crepe shops, fast food, cafés, bakeries, restaurants,
+bars and food trucks. It is built from features that are switched on or off, and each kind of place starts with the ones it
+usually needs. Several tills can share one database, every screen is in English and Arabic, and cash is taken in dollars and
+Lebanese pounds.
 
-A Windows desktop point-of-sale system for clothing and fashion retail, built with **C# / .NET 10 (LTS) / WPF**, using MVVM with
-**Entity Framework Core + SQL Server**, so several tills can share one database.
+Built with **C# / .NET 10 (LTS) / WPF** (MVVM) and **Entity Framework Core + SQL Server**.
+
+> UniPOS grew out of the Clothing Store POS. It has its own program name, database, folders and license keys, so both can
+> run on one PC without touching each other.
+
+To install it for a customer, follow [INSTALL.md](INSTALL.md). Contents of this file: [features](#features) ·
+[getting started](#getting-started-for-developers) · [licensing](#licensing-selling-the-app) ·
+[how it works](#how-it-works) · [hardware](#hardware) · [development](#development)
 
 ## Features
 
+### Switched on or off (Settings → Features)
+
+The first time an admin signs in, the POS asks what kind of place it is. That sets the switches below; each one can be changed
+later. What is off disappears from the screens, and nothing recorded with it is deleted.
+
+| Feature | What it does | Crepe shop, fast food | Café | Restaurant | Bar | Food truck |
+| --- | --- | :-: | :-: | :-: | :-: | :-: |
+| **Kitchen and bar tickets** | Each order prints a ticket at the station that makes it (kitchen, bar, drinks...). A ticket that fails to print waits on the **Kitchen tickets** page | ● | ● | ● | ● | ● |
+| **Order numbers** | A number for each order, starting again at 1 every day, on the receipt and the tickets | ● | ● | | | ● |
+| **Eat in or takeaway** | The till asks, and the kitchen ticket says which \* | ● | ● | ● | | ● |
+| **Open orders** | Orders that stay open: add rounds, print the bill, split it, pay at the end. Every till sees them | | ● | ● | ● | |
+| **Tables and floor plan** | Free, busy and waiting-to-pay tables; move and join them; guests and server on each order | | | ● | | |
+| **Courses** | Starters now, mains on hold until they are fired | | | ● | | |
+| **Service charge** | A percentage on eat-in orders; a manager can take it off | | ● | ● | ● | |
+| **Card tips** | Added to a card payment, kept apart from sales, paid out of the drawer when the shift closes | | ● | ● | ● | |
+| **Happy hour and time menus** | Cheaper at certain hours, or only served then (breakfast) | | | | ● | |
+| **Prices by order type** | Another price for takeaway or delivery | | | | | |
+| **Combos** | Several items at one price: the till asks which burger, which side, which drink | ● | | | | ● |
+| **Age check** | Asks the customer's age before alcohol or tobacco, once per order, and keeps who confirmed it | | | | ● | |
+| **Ingredients and recipes** | What each item uses is taken out of stock as it sells; food cost per item; a waste log | | ● | ● | | |
+| **Online orders and delivery** | WhatsApp, Instagram, phone... with a delivery fee and what delivery companies owe \* | ● | ● | ● | | |
+| **Suppliers and purchasing** | Purchase orders for items and ingredients, received into stock | ● | ● | ● | ● | |
+
+● = on from the start. \* = can also differ on one till.
+
+### Always there
+
 | Area | What it does |
 | --- | --- |
-| **Register** | Scan barcodes or search by name/SKU/colour/size; size & colour variants; quantity +/-; line and cart discounts (% or amount); cashier discount limit with manager override; hold & resume sales (fitting room); keyboard shortcuts (F2 search, F4 customer, F6 qty, F7/F8 discounts, F9/F10 hold/resume, F12 pay) |
-| **Payments** | Split tender across cash (dollars and Lebanese pounds), card, mobile wallet, store credit and loyalty points; quick-cash buttons for both currencies; change in dollars, pounds or both; printable receipts with the LBP total (auto-fits 58/80 mm thermal or A4), number of copies per print |
-| **Lebanese pounds** | Prices stay in dollars; LBP is a second cash currency at the store's rate. Managers and admins change the rate from the top bar, every change is logged, and other tills pick it up within a minute. A sale or refund at an old rate is refused. LBP is rounded to a configurable step (up when collecting, down when paying out) |
-| **Returns & exchanges** | Look up a receipt; partial returns; restock or write off; refunds go back the way the sale was paid (split payments in proportion), or to store credit; store credit and loyalty points always come back as credit and points, never cash; card refunds in cash need a manager; return window with manager override; refunds reconcile to the cent per tender |
-| **Sales history** | Search by date/receipt/customer/product; reprint; void (manager only, restocks and reverses balances); CSV export |
-| **Products** | Style + size × colour matrix with presets (XS–XXL, waist, shoe, kids…); auto SKU and in-store EAN-13 barcodes; per-variant price/cost overrides; brand, season, material, department |
-| **Inventory** | Stock levels and valuation; low-stock highlighting; adjustments (damaged, lost, received…); physical stock counts; full movement ledger |
-| **Price labels** | Select several products or stock rows (Ctrl/Shift+click) and print them in one go, or scan items into the list; copies per item, for all, or from stock; label size presets (A4 sheets such as 21/24/65 per page, label printers, hang tags) or a custom size and sheet position; choose what is printed (name, size/colour, price, LBP price, barcode, SKU, store name); live preview; settings remembered per PC |
-| **Purchasing** | Suppliers; purchase orders; "add supplier's low-stock items"; partial and full receiving into stock with cost updates |
-| **Customers** | Profiles with address and state (Lebanon's governorates, more can be added), filter by state, total spent / visits / last purchase per customer, purchase history; loyalty points (earn and redeem); store credit |
-| **Cash drawer** | Open shift with float; pay-ins/pay-outs; X report; count and close with over/short; Z report; shift history. Dollars and pounds are counted separately |
-| **Reports** | Sales, net revenue, gross profit and margin, average basket; breakdowns by product, category, size, payment method, cashier and day; stock valuation; CSV export and printable summary |
-| **Online reports** | The owner and managers see sales, profit, drawers and stock on their phone from anywhere, even with the shop PC off. Free, on the shop's own Cloudflare account, set up from Settings with one API token; they sign in with their POS username and password (see INSTALL.md, section 5, and `cloud/reports-worker`) |
-| **Online orders** | On the register, mark a sale as an online order (button or F11): where it came from (WhatsApp, Instagram, Facebook, phone, website, other), an optional delivery fee added to the total, and an address/notes line printed on the receipt. Sales history shows the source of every sale (in store or which channel) and filters by it; reports break sales down by channel |
-| **Store logo** | Managers and admins pick the store logo (user menu → Store logo, or Settings); it becomes the icon of every window and on the taskbar, and appears on the sign-in screen and sidebar, on all tills. The desktop shortcut keeps the program's own icon, because Windows reads that from the .exe file |
-| **Admin** | Users with roles (Cashier / Manager / Admin), PBKDF2-hashed passwords, forced password change; admins manage every account (add, edit, reset password, deactivate, delete unused accounts), managers add and edit cashier accounts only; store, tax (inclusive or exclusive), receipt and loyalty settings; automatic, verified SQL Server backups (every app start, scheduled and at shift close) with a backup log |
+| **Register** | Pick from the menu or search by name, code or barcode; options ("Large", "oat milk", "no onions") and a note for the kitchen on each item; line and cart discounts with a limit for cashiers; hold and resume |
+| **Menu** | Items with a category, price, cost, station and code; modifier groups shared by many items; "sold out for now"; packaged goods can be counted in stock and scanned |
+| **Payments** | Cash in dollars and pounds, card, wallet, store credit and loyalty points, in any mix; a bill split evenly between people; change in either currency; receipts on 58/80 mm or A4 |
+| **Refunds** | By receipt number, all or part of it, back the way it was paid or as store credit. Managers only |
+| **Sales history** | Search, reprint, void or delete a sale (managers), export |
+| **Customers** | Profiles with address, purchase history, loyalty points and store credit |
+| **Cash drawer** | One drawer per till: opening float, pay-ins and pay-outs, hand-over between cashiers, X and Z reports, over/short in each currency |
+| **Reports** | See [Reports](#reports) |
+| **Online reports** | The owner and managers see the figures on their phone, even with the shop's PC off. Free, on the shop's own Cloudflare account (INSTALL.md, section 5) |
+| **Users** | Admin, manager, cashier and waiter; a PIN to switch user quickly on a shared till |
+| **Admin** | Tax (included or added), service charge, receipts, loyalty, store logo, and automatic verified backups |
 
 ## Solution layout
 
 ```
 UniPOS.sln
-├── src/UniPos.Core      Domain entities, pricing engine, barcodes, receipt formatting, security (no dependencies)
-├── src/UniPos.Data      EF Core DbContext, migrations, business services, demo seed data
-├── src/UniPos.Desktop   WPF app (MVVM with CommunityToolkit.Mvvm, Microsoft.Extensions.Hosting for DI)
-├── tests/UniPos.Tests   xUnit tests for pricing, checkout, returns, inventory, purchasing, shifts and reports
-└── cloud/reports-worker        The online reports website (Cloudflare Worker + D1), published by the POS for each shop
+├── src/UniPos.Core        Entities, pricing, menu and recipe rules, receipts, features, texts (no dependencies)
+├── src/UniPos.Data        EF Core DbContext, migrations, business services, sample menus, online reports
+├── src/UniPos.Desktop     The WPF app (CommunityToolkit.Mvvm, Microsoft.Extensions.Hosting)
+├── tests/UniPos.Tests     xUnit tests against a real SQL Server
+├── tools/                 License Maker (for the vendor only) and its command-line version
+└── cloud/reports-worker   The online reports website (Cloudflare Worker + D1), published by the POS for each shop
 ```
 
-All business rules (stock checks, discount limits, payment validation, refunds, shift cash) live in the
-`UniPos.Data` services and are covered by tests. The UI only orchestrates them.
+All business rules (prices, stock, discount limits, payments, refunds, drawers) live in the `UniPos.Data` services and are
+covered by tests. The screens only call them.
 
-## Getting started
+## Getting started (for developers)
 
-Requirements: Windows 10/11, the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and SQL Server 2019 or
-later. The free [SQL Server Express](https://www.microsoft.com/sql-server/sql-server-downloads) edition is enough for a shop.
-The default connection string expects an Express instance named `SQLEXPRESS` on the same PC, signed in with Windows
-authentication.
+You need Windows 10/11, the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and SQL Server 2016 or later;
+the free [Express](https://www.microsoft.com/sql-server/sql-server-downloads) edition is enough. The default connection
+expects an instance named `SQLEXPRESS` on this PC, with Windows sign-in.
 
 ```powershell
-cd FNBPOS
 dotnet run --project src/UniPos.Desktop
 ```
 
-Or open `UniPOS.sln` in Visual Studio 2026 (or Rider / VS Code with C# Dev Kit) and set **UniPos.Desktop** as the startup project.
-
-On first launch the app creates the `UniPOS` database and its tables. The login it uses needs permission to create
-a database (or create the empty database yourself and make the login its `db_owner`). A sample catalogue is loaded too,
-with 15 styles, 125 size/colour variants, customers and suppliers.
+The first start creates the `UniPOS` database. A development (Debug) build also loads a demo crepe and coffee menu, customers
+and users:
 
 | User | Password | Role |
 | --- | --- | --- |
-| `admin` | `admin123` | Admin (you must change this password on first sign-in) |
+| `admin` | `admin123` | Admin (a new password is asked at the first sign-in) |
 | `manager` | `manager123` | Manager (demo data only) |
 | `cashier` | `cashier123` | Cashier (demo data only) |
 
-Demo data is loaded only by development (Debug) builds, or when `"SeedDemoData": true` is set in `appsettings.json` before
-the first run; a release build starts with an empty catalogue and only the `admin` account. If demo data was loaded,
-delete or deactivate the demo users once real accounts exist.
+A release build starts with only `admin` and an empty menu; the setup screen offers a sample menu for the kind of place.
+To load the demo data in a release build too, set `"SeedDemoData": true` before the first start. Delete the demo users before
+real use.
 
 ### Configuration (`src/UniPos.Desktop/appsettings.json`)
 
@@ -78,221 +103,170 @@ delete or deactivate the demo users once real accounts exist.
     "Pos": "Server=.\\SQLEXPRESS;Database=UniPOS;Trusted_Connection=True;TrustServerCertificate=True"
   },
   "Pos": {
-    "SeedDemoData": true // optional: demo catalogue and users on first run (default: Debug builds only)
+    "SeedDemoData": true // optional: demo menu and users on the first start (default: Debug builds only)
   }
 }
 ```
 
-Settings can also be overridden with environment variables, e.g. `ConnectionStrings__Pos=...`.
+Environment variables override it, e.g. `ConnectionStrings__Pos=...`.
 
-### Several tills
-
-Step-by-step instructions (where to click, the exact commands, and a troubleshooting table) are in INSTALL.md, section 6. In short:
-
-1. Install SQL Server Express on one PC (the "server", which can also be a till). In SQL Server Configuration Manager, enable
-   TCP/IP for the instance, start the SQL Server Browser service and allow SQL Server through Windows Firewall.
-2. In a shop without a Windows domain, Windows authentication doesn't work between PCs, so enable mixed-mode authentication
-   and create a SQL login for the app (for example `pos`) that owns the `UniPOS` database.
-3. On every till, set `ConnectionStrings:Pos` in `appsettings.json` to point at that PC:
-   `Server=SHOP-PC\\SQLEXPRESS;Database=UniPOS;User Id=pos;Password=...;TrustServerCertificate=True`.
-
-Stock levels and customer balances use optimistic concurrency, so two tills selling the last unit at the same moment can't
-both succeed. The second gets a "please try again" message.
-
-Usernames, SKUs, and category and supplier names are always compared without regard to case. Product and customer searches
-follow the database's collation, which is case-insensitive in a default SQL Server install.
-
-### Publishing a self-contained build
+### Publishing a build
 
 ```powershell
 dotnet publish src/UniPos.Desktop -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 ```
 
-Copy the `publish` folder to the till PC. It does not need .NET installed.
+The `publish` folder runs on any supported PC without .NET. A release build needs your public key in
+`src/UniPos.Desktop/licensing.json`; to build one without it for testing, add `-p:AllowUnlicensedBuild=true`.
 
-A release build needs your licensing public key in `src/UniPos.Desktop/licensing.json` (see **Licensing** below);
-without it the build stops with an explanation. Add `-p:AllowUnlicensedBuild=true` to build one anyway (for testing).
+## Licensing (selling the app)
 
-### Licensing (selling the app)
+Each PC needs a license key signed by you. The key names the store, the PCs it is valid on and the last valid day. A PC
+without one runs a 7-day trial.
 
-Each PC needs a license key signed by you. The key names the store, the PCs it is valid on and the last valid day.
+**License Maker** (`tools/UniPos.LicenseMaker`) is a small Windows app for you only: never give it to customers.
 
-**License Maker** (`tools/UniPos.LicenseMaker`) is a small Windows app for you only (never give it to customers).
-Build it once and keep the `publish` folder on your own PC:
 ```powershell
 dotnet publish tools/UniPos.LicenseMaker -c Release -r win-x64 --self-contained -o C:\LicenseMaker
 ```
 
-1. **Once:** open License Maker, click **Create new keys…** and choose a folder (e.g. `Documents\UniPOS Licenses`; never the Clothing Store POS's key folder). Back
-   that folder up: it holds `private.pem` (without it you can't renew anyone) and the customer list. Click **Copy public
-   key for the app**, paste it into `licensing.json` (`"publicKey"`) with your name, phone and email so customers see
-   how to reach you, then publish the POS.
-2. **New customer:** install the app; on first start it shows **this PC's ID** (e.g. `7KQ2-M9XD-ABCD-EFGH`). The
-   customer sends it to you. In License Maker type the store name, click **Paste** for the PC ID (several tills can share
-   one license), pick **1 month / 3 months / 6 months / 1 year / 2 years / Lifetime** or a date, and click **Generate
-   key**. The key is copied; **Copy WhatsApp message** gives a ready-to-send message, or **Save .lic file…**. The
-   customer pastes it on the activation screen.
-3. **Renewing:** the customer list shows every store with its last day, in orange when 30 days or less are left and red
-   when expired. Click the store, pick how long, **Generate key**. Renewing early adds the time after the current last
-   day, so no days are lost.
+1. **Once:** click **Create new keys…** and choose a folder (e.g. `Documents\UniPOS Licenses`, never the Clothing Store POS's
+   key folder). Back it up: it holds `private.pem`, without which you can't renew anyone, and the customer list. Click
+   **Copy public key for the app**, paste it into `licensing.json` with your name, phone and email, then publish the POS.
+2. **New customer:** the app shows **this PC's ID** (e.g. `7KQ2-M9XD-ABCD-EFGH`). In License Maker type the store's name, paste
+   the ID (several tills can share one license), choose how long, and click **Generate key**. Send it with
+   **Copy WhatsApp message** or **Save .lic file…**; the customer pastes it on the activation screen.
+3. **Renewing:** the list shows each store's last day, orange from 30 days before and red once expired. Click the store, choose
+   how long and **Generate key**. Renewing early adds to the days left.
 
-Keys made earlier with the command-line tool can be added to the list with **Add old keys…**. The command line still
-works too (`pos-license issue`, see `dotnet run --project tools/UniPos.LicenseTool`) and records into the same
-customer list next to `private.pem`.
+`tools/UniPos.LicenseTool` does the same from the command line and writes to the same customer list.
 
-**On the customer's PC:** from 30 days before the last day, a banner (and a daily message) says how many days are left
-and how to contact you. After the last day the app opens only the activation screen until a renewed key is entered
-(user menu → **License…** accepts a new key at any time). A lifetime key never warns.
+On the customer's PC a banner warns from 30 days before the last day. After it, only the activation screen opens until a new
+key is entered. Copying the program to another PC doesn't copy the license (its ID is different), and setting the clock back
+doesn't help.
 
-Copying the program to another PC doesn't copy the license: that PC has a different ID (taken from Windows' install ID),
-so it asks for its own key. Setting the PC's date back doesn't help either: the check uses the latest of the PC clock,
-the SQL Server clock, the latest sale/return/shift in the database and the last date the app was used (stored signed).
+Honest limits: a check that runs on the customer's PC can be removed by someone determined enough (.NET programs are easy to
+decompile; an obfuscator makes it harder). Reinstalling Windows changes the PC's ID, so that customer needs a new key.
 
-Honest limits: a licensing check that runs on the customer's PC can be removed by someone determined enough to modify
-the program (.NET programs are easy to decompile). It stops casual copying and makes expiry enforceable; for stronger
-protection, also run the published program through an obfuscator. Reinstalling Windows changes the PC's ID, so that
-customer will need a new key.
+## How it works
 
-## Searching and shortcuts
+### A day at the till
 
-Every search box works the same way:
+1. **Cash drawer:** open a shift with the float, in dollars and pounds. Check the rate in the top bar (a manager clicks it to
+   change it).
+2. **Register:** pick the items and their options, choose eat in or takeaway, then **Pay** (F12). The tickets print at their
+   stations and the receipt at the till.
+3. **Orders paid later:** press **Keep open** (Ctrl+S) instead and give the order a name, or start from the **Tables** page.
+   Add rounds with **Send**; **Print bill**, then take the payment or split it.
+4. **Closing:** pay out the card tips shown, count the drawer, close the shift and print the Z report. A backup follows.
 
-* Several words match in any order, each anywhere: `blue oxford m` finds "Oxford shirt, Blue, M"; customers by first and
-  last name in any order, by state, phone, email or address.
-* Arabic spelling variants match each other (أ إ آ ا, ة ه, ى ي ئ, ؤ و); vowel marks and the tatweel are ignored;
-  Arabic digits (٠١٢…) work like 0 1 2; accents don't matter (é = e).
-* A phone number is found however it is typed or saved (`70 123 456`, `70-123456`, `+961 70…`).
-* On the register an exact barcode/SKU comes first, then names starting with the first word.
-* The × in a search box (or Esc) clears it.
+### Open orders, tables and courses
 
-Drop-downs with many choices (delivery company/driver, state, category, supplier and the page filters) can be typed
-into to search, but only accept an item from their list. In the online order window the delivery company or driver must
-be one saved under **Deliveries → Companies & drivers** (**Add / edit…** opens that list).
+* Everything on an open order went to the kitchen. Taking an item off, or cancelling the order, needs a manager and a reason;
+  the station gets a VOID ticket and the report lists it.
+* **Split bill** moves items to a bill of their own. To share one bill evenly instead, choose **Split evenly** while paying.
+* An order keeps the prices it was ordered at, also when happy hour ends before it is paid.
+* With courses, items on hold print only when you **Fire** their course. Those can be taken off freely: nobody made them yet.
+* Two tills can't overwrite each other: the second one is told that the order changed.
+* **Waiters** take orders and print bills. A cashier or manager takes the payment.
 
-Shortcuts: **F1** shows them all; **Ctrl+F** jumps to the page's search box; **F5** reloads the page; on the register
-F2 search, F4 customer, F6 quantity, F7/F8 discounts, F9/F10 hold/resume, F11 online order, F12 pay. The register's
-keys work wherever the keyboard focus is, also right after using the sidebar or the top bar.
+### Menu
 
-## Daily workflow
+* On the **Menu** page, choose where each item is **made** (its station), or "No ticket" for what is handed over as it is.
+* **Modifiers** are the questions asked when an item is ordered. At least 1 makes the group required; at most 1 allows one answer.
+* Tick **Count in stock** only for packaged goods (cans, bottles, snacks). Items made to order use **recipes** instead; an item
+  has one or the other.
+* Tick **This is a combo** to sell several items at one price. Each item in it prints at its own station and uses its own
+  stock or recipe.
 
-1. **Cash Drawer**: open a shift with your starting float (dollars and pounds). Check the rate in the top bar; a manager
-   clicks it to change it.
-2. **Register**: scan items, add the customer (F4), then **Pay** (F12). Print or skip the receipt.
-3. **Returns**: scan the receipt number. The refund goes back to the original payment method. For an exchange, refund to
-   store credit, then sell the new item and pay with store credit.
-4. **Cash Drawer**: at closing time, count the drawer, close the shift and print the Z report.
-5. **Backups** happen automatically: after every shift close, and whenever the last backup is older than the interval set in
-   **Settings** (24 hours by default). See below.
+### Ingredients, recipes and waste
 
-### Cash drawer per PC (changing cashiers)
+1. **Ingredients:** add what the kitchen uses, how it is bought (a 25 kg bag) and what a pack costs. Quantities are typed as
+   people write them: `250 g`, `2.5 kg`, `1.5 l`, `12`.
+2. **Recipes:** say what one of each item uses, and what an option adds or leaves out ("No onions" is `-20 g`). The cost of the
+   item follows the prices of its ingredients.
+3. Selling takes the ingredients out of stock. A sale is never stopped because an ingredient ran out on paper: the stock goes
+   below zero and the page asks you to count it.
+4. **Waste:** log what was thrown away and why. A voided sale puts its ingredients back; a refund doesn't, as the food was made.
 
-The cash drawer belongs to the PC (till), not to the person: each PC has at most one open drawer.
+A recipe can't contain another recipe (a dough or a sauce) yet: enter its ingredients in each item.
 
-* When a cashier signs in on a PC where another cashier's drawer is still open (they signed out or closed the app
-  without closing it), the app asks:
-  * **Continue this drawer**: their sales go into the same shift. The hand-over (who, when) is recorded and printed on
-    the Z report; each sale still shows who made it.
-  * **Count and close it**: count the cash and close the previous shift (any difference goes on that shift, and the Z
-    report shows who closed it). Then open your own drawer; the counted cash is filled in as the starting float.
-  Both choices are also on the **Cash Drawer** page.
-* Signing out or closing the app with your drawer open asks whether to **leave it open** for the next cashier or
-  **close it now**.
-* Managers see open drawers on every PC in the Cash Drawer list (with the PC and who runs it now) and can **Count and
-  close…** one that was left open.
-* A cashier runs one drawer at a time. Drawers opened before this version attach to the PC their cashier next signs in on.
+### Reports
+
+Choose the dates; every table can be exported to CSV, and **Print summary** prints one page.
+
+| Section | Shows |
+| --- | --- |
+| **Overview** | Sales, profit, average bill, by day and by hour, against the period before |
+| **Top items, categories, options & combos** | What sells, with cost, profit and margin; options picked and what people choose in combos |
+| **Food cost** | Cost of the items sold, plus waste and what was missing when counting: the real food cost, as a percentage of sales; each ingredient used, wasted, missing and bought |
+| **Order types, tables, servers** | Eat in, takeaway, delivery; bills, guests, average per guest and card tips |
+| **Discounts & voids** | Items taken off orders, cancelled orders and voided sales, with who, why and who approved; happy hours, discounts and prices typed lower |
+| **The rest** | Customers, payments, online orders and delivery companies, cashiers, returns, cash and shifts, stock |
+
+Sections of features that are off are hidden, unless the dates chosen have something recorded with them.
 
 ### Cash in Lebanese pounds
 
-* **Settings → Lebanese pounds** switches LBP on or off and sets the rounding step (1,000 by default). New and existing
-  stores start with LBP on at 89,500.
-* On the payment screen, type what the customer handed over in the **dollars** box, the **pounds** box, or both. Choose
-  how to give change: **Dollars + LBP** (whole dollars, the rest in pounds), **USD** or **LBP**.
-* The amount to pay in pounds is rounded **up** to the step; change and refunds in pounds are rounded **down**, so the
-  drawer is never short because of rounding.
-* Refunds pay pounds back in pounds at **today's** rate (or the cashier picks dollars or pounds for the cash part).
-* The X/Z reports and the close-shift screen show what should be in the drawer in each currency.
+* **Settings → Lebanese pounds** switches them on or off and sets the rounding step (1,000 at first). Prices stay in dollars.
+* While paying, type what the customer handed over in dollars, pounds or both, and choose how to give the change.
+* An amount to pay in pounds is rounded **up** to the step; change and refunds are rounded **down**, so the drawer is never short
+  because of rounding. Refunds in pounds use **today's** rate.
+* Managers and admins change the rate from the top bar. Every change is logged, the other tills pick it up within a minute,
+  and a sale shown at an old rate is refused.
 
-### Online orders (WhatsApp, Instagram, Facebook, phone)
+### The cash drawer belongs to the till
 
-Orders that come in by message are rung up on the **Register** like any sale:
+* Each PC has at most one open drawer. When a cashier signs in where somebody else's is still open, the app offers to
+  **continue this drawer** (the hand-over is printed on the Z report) or to **count and close it** first.
+* A cashier runs one drawer at a time. Managers see every open drawer and can close one that was left open.
 
-1. Scan or pick the items.
-2. Click **Online order** (or press **F11**). An online order always needs a customer: if none is chosen yet the
-   customer picker opens first (create one there with their address and state). Then pick where the order came from, enter the delivery fee (if any; the last one
-   used on this PC is suggested) and the address or Instagram name. The register shows "Online order · WhatsApp" and adds
-   the delivery fee to the total. The **x** turns it back into an in-store sale.
-3. Pay (cash in USD/LBP, card or wallet). The receipt says "Order via WhatsApp" and prints the address/notes.
+### Online orders and delivery companies
 
-**Sales history** has a **Source** column (In store / WhatsApp / Instagram ...) and a filter (All / In store / Online
-orders); the selected sale shows its source, delivery fee and notes. **Reports → Channels** totals sales per channel.
-An online order can be put on hold (F9) like any cart and keeps its details when resumed.
+1. Ring up the items and press **Online order** (F11). Choose the customer, where the order came from, the delivery company and
+   the fee.
+2. If the company collects the money, pay with **Delivery company (pay later)**: the amount is owed by the company and isn't
+   in the drawer.
+3. When it pays, select its orders on the **Deliveries** page and press **Payment received…**. If it kept its fee or paid short,
+   the difference is recorded.
 
-**When the delivery company collects the money** (it doesn't hand you cash straight away):
+Save the companies and drivers once under **Deliveries → Companies & drivers**.
 
-1. In the online order window, pick the **delivery company / driver**. Save them once under **Deliveries →
-   Companies & drivers** (company or driver, contact person, phones, address, usual delivery fee, notes): picking one
-   shows its phone and fills in its usual fee. Any other name can still be typed. Renaming a company there renames it on
-   its orders; one with orders is set inactive instead of deleted. Companies typed on older orders are added
-   automatically on upgrade.
-2. When paying, choose **Delivery company (pay later)**. The sale is recorded, but that amount is not cash in the
-   drawer: it is **owed** by the company. A tracking number can go in the reference box.
-3. **Deliveries** (under Sell) lists those orders as *Awaiting payment* and shows what each company owes.
-4. When the company pays, select the orders it paid for (Ctrl/Shift+click) and click **Payment received…**: choose cash
-   (USD or LBP, into the open drawer, so it appears in the shift count and Z report) or a bank/wallet transfer, and
-   enter what actually arrived. If the company kept its fee or paid short, the difference is recorded.
-5. Returning an item from an order not paid yet just lowers what the company owes; after it was paid, the refund is cash.
+### Searching and shortcuts
 
-The card/wallet reference or auth code typed at payment is saved with the payment: it prints on the receipt and shows
-next to the payment in Sales history.
+* Words match in any order, each anywhere: `cheese chicken` finds "Chicken & cheese crepe".
+* Arabic spelling variants match each other (أ إ آ ا, ة ه, ى ي), Arabic digits work like Western ones, and a phone number is
+  found however it is typed.
+* **F1** lists every shortcut. The most used on the register: F2 search, F4 customer, F6 quantity, F7/F8 discounts, F9/F10
+  hold and resume, F11 online order, F12 pay, Ctrl+S keep open or send, Ctrl+O open orders.
 
-### Price labels
+### Several tills
 
-* In **Products** or **Inventory**, select the rows you want (Ctrl+click, Shift+click, Ctrl+A) and click **Print labels**.
-  With nothing selected, Products opens an empty list you can scan items into; Inventory uses everything listed.
-* In the label window, scan or type more items, set copies (one each, a number for all, or the stock on hand), pick a
-  label size and what goes on it. The preview is drawn by the same code that prints.
-* For sheets, **Position on the sheet** adjusts the margins and gaps if labels come out shifted, and **Skip labels already
-  used** starts on a part-used sheet. Turn on **Outline** and print on plain paper to check alignment first.
+One PC runs SQL Server and the others connect to it: the steps are in INSTALL.md, section 6. Stock, orders and balances are
+protected against two tills changing them at once; the second one tries again or is told what changed.
 
 ### Backups
 
-* SQL Server writes each backup on its own PC, into the folder set in **Settings** (empty = the server's default backup
-  folder). The SQL Server service account must be able to write there. Point it at a cloud-synced or network folder so a
-  copy survives if that PC fails.
-* Every time the app starts and the database already exists, it is backed up. When the new version has to upgrade
-  the database, the backup is taken first, before anything changes; otherwise it runs in the background while you
-  sign in, so opening isn't held up. Several tills opening within 10 minutes make one backup between them. If it
-  fails, the app says so and still opens.
-* If SQL Server isn't ready yet when the app starts (just after Windows starts), the app waits for it (up to about a
-  minute and a half, showing "Waiting for SQL Server…") instead of failing.
-* Every backup gets its own file named with the date and time (`UniPOS_startup_20261007-091502-317.bak`,
-  `_shift_...`, `_auto_...`, and `UniPOS_20261007-...bak` for **Back up now**), so none replaces another.
-  Automatic backups older than 30 days are deleted (the newest 10 always stay); **Back up now** files are never deleted.
-  Deleting needs SQL Server administrator rights (the default with Windows sign-in on SQL Express); without them old
-  files are simply kept.
-* Every backup is a full, copy-only backup with checksums, verified straight after it is written. Every till checks whether
-  a backup is due, but a lock on the server makes sure only one backs up at a time. After a failure, the next automatic
-  attempt waits an hour.
-* **Settings** lists recent backups and any errors. If the backup after closing a shift fails, the cashier is told.
-* To restore, close the app on every till and use **Restore Database** in SQL Server Management Studio.
+* SQL Server writes the backups on its own PC, into the folder set in **Settings** (empty: the server's default). Use a synced or
+  network folder so that a copy survives if that PC fails.
+* Backups run when the app starts, after each shift closes and on a schedule (24 hours at first). When a new version has to
+  upgrade the database, the backup is taken before anything changes.
+* Each one is a full backup in its own file, verified straight away. Automatic ones are deleted after 30 days (the newest 10
+  always stay); **Back up now** files are never deleted.
+* To restore: close the app on every till and use **Restore Database** in SQL Server Management Studio.
 
 ## Hardware
 
-* **Barcode scanners**: any USB/Bluetooth scanner in keyboard-wedge mode that sends Enter after each scan.
-* **Receipt printers**: any Windows-installed printer. Set *Receipt width* to 42 for 80 mm or 32 for 58 mm paper.
-* **Default printers (per PC)**: *Settings → Printers* picks the invoice/receipt printer, how many invoice copies to
-  print, and the label printer. With a printer chosen, receipts and labels print straight to it without the Windows print
-  window (**Test** prints a short slip). **Choose printer…** in the print window prints elsewhere once. *Ask every time*
-  brings the Windows print window back. If a chosen printer is removed, the Windows print window is shown instead.
-* **Labels**: 3-across A4/Letter label sheets (labels about 33 mm tall), or one label per page on a label printer. Labels use Code 128.
-* **Cash drawer (per PC)**: a drawer plugged into the receipt printer opens on cash sales, refunds, pay-ins/outs and
-  shift open/close (each can be switched off), or with the register's *Open drawer* button. Set it up in
-  *Settings → Printers* (**Test** opens it).
-* **Customer display (per PC)**: a second monitor facing the customer. Set Windows to *Extend these displays*
-  (Windows + P), then in *Settings → Customer display* tick the box and pick the screen (**Identify screens** shows each
-  screen's number on it). The customer sees the items and total (dollars and pounds), what they handed over and their
-  change while paying, then a thank-you; between sales the logo, store name and a welcome message (set for all tills).
-  It opens by itself when the app starts and is skipped if that screen is unplugged.
+* **Receipt and kitchen printers:** any printer with a Windows driver. Receipt width 42 for 80 mm paper, 32 for 58 mm. The
+  receipt printer is chosen per PC (Settings → Printers). Station printers are set once for all tills (Settings → Kitchen and bar
+  printers), and a till can use another one for itself.
+* **Cash drawer:** plugged into the receipt printer. It opens on cash sales, refunds, pay-ins and pay-outs and shift changes, or
+  with **Open drawer**.
+* **Customer display:** a second monitor set to *Extend these displays* in Windows. It shows the items, the total in both
+  currencies and the change.
+* **Barcode scanner:** any scanner that types like a keyboard and sends Enter, for packaged goods and receipts.
+
+Card payments are recorded, not processed: take the payment on your card terminal and type its code as the reference.
 
 ## Development
 
@@ -303,20 +277,25 @@ dotnet tool restore
 dotnet ef migrations add <Name> --project src/UniPos.Data --startup-project src/UniPos.Data
 ```
 
-Each test creates and drops its own database on a real SQL Server. On Windows the tests use LocalDB
-(`(localdb)\MSSQLLocalDB`, installed with Visual Studio). Elsewhere, set `POS_TEST_SQLSERVER` to a connection string
-without a database name, for example with SQL Server in Docker:
+Each test makes and drops its own `UniPOS_Test_...` database on a real SQL Server: LocalDB (`(localdb)\MSSQLLocalDB`) unless
+`POS_TEST_SQLSERVER` holds a connection string without a database name. For SQL Server Express:
+
+```powershell
+$env:POS_TEST_SQLSERVER = 'Server=.\SQLEXPRESS;Integrated Security=True;TrustServerCertificate=True'
+```
+
+On Linux, with SQL Server in Docker:
 
 ```bash
 docker run -d -p 1433:1433 -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Your_password1' mcr.microsoft.com/mssql/server:2022-latest
 export POS_TEST_SQLSERVER='Server=localhost;User Id=sa;Password=Your_password1;TrustServerCertificate=True'
-dotnet test
 ```
 
-The solution sets `EnableWindowsTargeting=true`, so CI agents on Linux can compile the WPF project and run the tests.
-Running the WPF app still needs Windows.
+`EnableWindowsTargeting=true` lets Linux build the WPF project and run the tests; running the app needs Windows.
 
-### Notes and limits
-
-* Earlier builds stored data in a SQLite file (`pos.db`). That data is not imported into SQL Server automatically.
-* Card payments are recorded, not processed: take the payment on your card terminal and enter the auth code as the reference.
+* **Texts:** every one is in `src/UniPos.Core/Localization/Strings`, in an `.en.json` and an `.ar.json` file with the same keys. Tests
+  check that both exist and that no screen has text written into it.
+* **A new feature switch:** add it to `Feature`, to `Presets` (which places start with it) and to `FeatureSet`, with its name and
+  hint in the texts.
+* **The online reports website** has its own README in `cloud/reports-worker`. When what the POS uploads changes shape, raise
+  `FormatVersion` in `OnlineReportsService` and `VERSION` in `src/index.js` together: the past days are then sent again.

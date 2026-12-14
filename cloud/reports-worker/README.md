@@ -1,6 +1,6 @@
 # Online reports website
 
-The shop's reports on any phone or computer, at no cost. The POS sends its reports here every 5 minutes. Owners and
+The shop's reports (a café's, a restaurant's, a bar's) on any phone or computer, at no cost. The POS sends its reports here every 5 minutes. Owners and
 managers sign in with their **POS username and password** and see them, even when the shop PC is off.
 
 It runs on the shop's own **free Cloudflare account**: a Worker (the website) and a D1 database (the reports). Normally
@@ -22,11 +22,11 @@ website's source code. The POS carries a copy and publishes it.
   - **Sessions:** last 30 days. They end when the password changes or the account is removed in the POS, and the POS
     can sign out all devices at once.
 - **Pages:**
-  - **Overview:** KPIs with trends, sales by hour against last week, the monthly target and forecast, smart insights, open drawers, recent sales.
-  - **Analytics:** any period, day or month, with a comparison line, profit and margin, a busiest-times heatmap, payments, channels, categories, top products with trends, cashiers, customers, sizes, returns, delivery companies and drawer closes. CSV export and Print/PDF.
+  - **Overview:** KPIs with trends, sales by hour against last week, the monthly target and forecast, smart insights, open drawers, orders waiting to be paid, recent sales.
+  - **Analytics:** any period, day or month, with a comparison line, profit and margin, a busiest-times heatmap, payments, order types, channels, categories, top items with trends, options and combos, food cost and waste, tables, servers and tips, cashiers, customers, discounts and items taken off orders, returns, delivery companies and drawer closes. CSV export and Print/PDF. A part the shop doesn't use isn't shown.
   - **Sales:** the last 50 sales with search, filters and each sale's items.
   - **Drawers:** each till's open drawer and the over/short history.
-  - **Stock:** search every item by name, code, SKU or barcode (Arabic too) and see each size and colour's stock (in, low or out), price and sales this month. A summary tab has the stock value, low stock with "days left" at the current pace, and slow movers.
+  - **Stock:** search the items counted in stock by name, category, code or barcode (Arabic too) and see how many are left, the price and the sales of the last 30 days. A summary tab has the stock value, the ingredients to buy, low stock with "days left" at the current pace, and slow movers.
 
   All pages are in English or Arabic, in light or dark, on a phone or a computer. The site installs to the home screen and shows the last numbers offline.
 
@@ -44,14 +44,19 @@ website's source code. The POS carries a copy and publishes it.
 | Key | Contents |
 |---|---|
 | `store` | Name, currency symbol, LBP on/off, language, monthly target, Google verification code |
-| `live` | Open drawers, the last 50 sales with their items, recent drawer closes, low-stock count, last 14 days |
+| `live` | Open drawers, orders waiting to be paid, the last 50 sales with their items, recent drawer closes, low-stock count, last 14 days |
 | `period:today`, `period:yesterday`, `period:week`, `period:lastweek`, `period:month`, `period:lastmonth`, `period:year` | A full report for that period |
 | `day:YYYY-MM-DD` | A finished day's report (kept 13 months) |
 | `month:YYYY-MM` | A finished month's report (kept) |
-| `stock` | Stock value, low stock, slow movers |
-| `catalog:0` … `catalog:9` | Every active item with its sizes and colours: SKU, barcode, stock, reorder level, price and sold in the last 30 days (no costs). Up to 4,000 variants per part; looked at every 10 minutes and sent only when something changed |
+| `stock` | Stock value, low stock, slow movers, ingredients to buy |
+| `catalog:0` … `catalog:9` | Every item counted in stock: category, price, code, barcode, stock, reorder level and sold in the last 30 days (no costs). Up to 4,000 items per part; looked at every 10 minutes and sent only when something changed |
 
-The exact shapes are in `test/sample.js`, and the POS builds them in `OnlineReportsBuilder.cs`.
+An open order is sent with its table or its number, never with the name it was given: that is often the customer's.
+
+The exact shapes are in `test/sample.js`, and the POS builds them in `OnlineReportsBuilder.cs`. When they change in a way an older
+website or POS can't read, raise `VERSION` in `src/index.js` and `FormatVersion` in `OnlineReportsService.cs` together: the POS
+then sends the past days and months again in the new shape. Change `SHELL` in `src/ui/sw.js` with every change of the pages, so
+phones drop their saved copy.
 
 ## Trying it locally
 
