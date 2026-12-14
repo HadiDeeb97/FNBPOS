@@ -1,6 +1,7 @@
 using UniPos.Core;
 using UniPos.Core.Entities;
 using UniPos.Core.Features;
+using UniPos.Core.Localization;
 using UniPos.Core.Menu;
 using UniPos.Data.Services;
 
@@ -328,5 +329,41 @@ public class RecipeTests
         Assert.Equal(50m, (await k.Db.Ingredients.GetAsync("beef")).Single().PackCost);
         Assert.Equal(3.27m, (await k.Db.GetItemAsync(k.Burger.Id)).Cost); // at $20 a kg
         Assert.Equal(15, (await k.Db.GetItemAsync(k.Cola.Id)).StockQuantity);
+    }
+
+    // ---- The food cost report --------------------------------------------------------------------------
+
+    [Fact]
+    public async Task The_food_cost_adds_waste_and_what_was_missing_to_what_the_recipes_say()
+    {
+        await using var k = await SetUpAsync();
+        var (from, to) = (DateTime.Today, DateTime.Today.AddDays(1));
+        await k.Db.Sales.CompleteSaleAsync(k.Sale(new CheckoutLine(k.Burger.Id, 2))); // 300 g of beef, 40 g of onions, 2 buns
+        var voided = await k.Db.Sales.CompleteSaleAsync(k.Sale(new CheckoutLine(k.Burger.Id, 1)));
+        await k.Db.Sales.VoidSaleAsync(voided.Id, k.Db.Manager.Id, "Wrong table");
+        await k.Db.Waste.RecordAsync(new WasteRequest(k.Beef.Id, null, 100m, WasteReason.Expired, null, k.Db.Manager.Id)); // $1
+        await k.Db.Waste.RecordAsync(new WasteRequest(null, k.Burger.Id, 1m, WasteReason.Mistake, null, k.Db.Manager.Id)); // $1.77
+        var mistake = await k.Db.Waste.RecordAsync(new WasteRequest(k.Bun.Id, null, 4m, WasteReason.Dropped, null, k.Db.Manager.Id));
+        await k.Db.Waste.UndoAsync(mistake.Id, k.Db.Manager.Id);
+        await k.Db.Ingredients.CountAsync(k.Beef.Id, 400m, null, k.Db.Manager.Id); // 450 on paper: 50 g missing, $0.50
+
+        var food = (await k.Db.Reports.GetSalesReportAsync(from, to)).FoodCost;
+        Assert.Equal((16m, 3.54m, 2.77m, 0.50m, 6.81m), (food.Sales, food.Items, food.Waste, food.Missing, food.Total));
+        Assert.Equal((22.1m, 42.6m), (food.ItemsPercent, food.TotalPercent));
+        Assert.Equal([(WasteReason.Mistake, 1.77m), (WasteReason.Expired, 1m)],
+            food.WasteByReason.Select(w => (Enum.GetValues<WasteReason>().Single(r => Loc.EnumText(r) == w.Name), w.Amount)));
+        var beef = food.Ingredients[0];
+        Assert.Equal(("Beef", 300m, 250m, -50m, 0m), (beef.Name, beef.Used, beef.Wasted, beef.Difference, beef.Bought));
+        Assert.Equal((3m, 2.50m, -0.50m, 6m), (beef.UsedCost, beef.WastedCost, beef.DifferenceCost, beef.Cost));
+        Assert.Equal(2m, food.Ingredients.Single(i => i.Name == "Bun").Used); // the opening stock and the voided sale don't count
+
+        // Beef doubles in price: what was used before still cost what it did then.
+        var bought = (await k.Db.Ingredients.GetAsync("beef")).Single();
+        bought.PackCost = 100m;
+        await k.Db.Ingredients.SaveAsync(bought, 0, k.Db.Manager.Id);
+        Assert.Equal(6m, (await k.Db.Reports.GetSalesReportAsync(from, to)).FoodCost.Ingredients[0].Cost);
+
+        // The day before has nothing to say.
+        Assert.True((await k.Db.Reports.GetSalesReportAsync(from.AddDays(-1), from)).FoodCost.IsEmpty);
     }
 }

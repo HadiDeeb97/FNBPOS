@@ -14,7 +14,7 @@ namespace UniPos.Desktop.ViewModels;
 public sealed record ChartBar(string Label, double Height, string Tooltip);
 
 public sealed partial class ReportsViewModel(
-    IDialogService dialogs, ReportService reports, SettingsService settings, PrintService print, DeliveryService deliveries)
+    IDialogService dialogs, ReportService reports, SettingsService settings, PrintService print, DeliveryService deliveries, Session session)
     : ViewModelBase(dialogs), IPageViewModel
 {
     public string Title => Loc.T("Nav.Reports");
@@ -27,7 +27,9 @@ public sealed partial class ReportsViewModel(
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DailyBars), nameof(HourlyBars), nameof(SalesChangeText), nameof(TransactionsChangeText),
-        nameof(ProfitChangeText), nameof(DeliveryReceived), nameof(DeliveryKept))]
+        nameof(ProfitChangeText), nameof(DeliveryReceived), nameof(DeliveryKept), nameof(ShowCombos), nameof(ShowFoodCost), nameof(ShowOrderTypes),
+        nameof(ShowTables), nameof(ShowServers), nameof(ShowDeliveries), nameof(ShowRemoved), nameof(ItemCostText), nameof(RealCostText),
+        nameof(MissingLabel), nameof(MissingCost), nameof(RemovedText), nameof(CancelledText))]
     public partial SalesReport? Report { get; set; }
 
     [ObservableProperty]
@@ -35,7 +37,7 @@ public sealed partial class ReportsViewModel(
 
     /// <summary>What delivery companies still owe right now (not limited to the period).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DeliveryOwed))]
+    [NotifyPropertyChangedFor(nameof(DeliveryOwed), nameof(ShowDeliveries))]
     public partial List<CourierBalance> DeliveryBalances { get; set; } = [];
 
     public decimal DeliveryOwed => DeliveryBalances.Sum(b => b.Owed);
@@ -43,6 +45,28 @@ public sealed partial class ReportsViewModel(
 
     /// <summary>Kept by the companies (fees) or paid short, in the period.</summary>
     public decimal DeliveryKept => -(Report?.Settlements.Sum(s => s.Difference) ?? 0);
+
+    // A section shows when its feature is on at this till, and also while the period has something recorded with it.
+    public bool ShowCombos => session.Features.Combos || Report?.ComboPicks.Count > 0;
+    public bool ShowFoodCost => session.Features.Recipes || Report?.FoodCost.IsEmpty == false;
+    public bool ShowOrderTypes => session.Features.Takeaway || session.Features.Delivery || Report?.ByOrderType.Count > 1;
+    public bool ShowTables => session.Features.Tables || Report?.ByTable.Count > 0;
+
+    /// <summary>At a counter everyone serves the orders they take: the cashiers' section says the same.</summary>
+    public bool ShowServers => session.Features.OpenOrders || session.Features.Tips;
+    public bool ShowDeliveries => session.Features.Delivery || Report?.ByChannel.Count > 1 || Report?.Settlements.Count > 0 || DeliveryOwed != 0;
+    public bool ShowRemoved => session.Features.OpenOrders || Report?.Removed.Count > 0;
+
+    public string ItemCostText => PercentText(Report?.FoodCost.ItemsPercent);
+    public string RealCostText => PercentText(Report?.FoodCost.TotalPercent);
+    private static string PercentText(decimal? percent) => percent is { } p ? Loc.T("Reports.ItemsCostPercent", p.ToString("0.#")) : "";
+
+    /// <summary>Counting can also find more than the system said.</summary>
+    public string MissingLabel => Loc.T(Report?.FoodCost.Missing < 0 ? "Reports.FoodCostMore" : "Reports.FoodCostMissing");
+    public decimal MissingCost => Math.Abs(Report?.FoodCost.Missing ?? 0);
+
+    public string RemovedText => Report is { } r ? Loc.T("Reports.RemovedTotalFormat", r.RemovedItems, CurrencyFormat.Format(r.RemovedTotal)) : "";
+    public string CancelledText => Report is { CancelledOrders: > 0 } r ? Loc.T("Reports.CancelledOrdersFormat", r.CancelledOrders) : "";
 
     private const double ChartHeight = 150;
 
@@ -181,6 +205,36 @@ public sealed partial class ReportsViewModel(
                 case "hours":
                     CsvExporter.Write(path, [Loc.T("Reports.Hour"), Loc.T("Reports.Transactions"), Loc.T("Common.Total")], Report.ByHour.Select(h => new object?[] { $"{h.Hour:00}:00", h.Transactions, h.Total }));
                     break;
+                case "types":
+                    CsvExporter.Write(path, [Loc.T("Common.Type"), Loc.T("Reports.Sales"), Loc.T("Common.Items"), Loc.T("Common.Total"), Loc.T("Reports.AverageBill"), Loc.T("Reports.Share")],
+                        Report.ByOrderType.Select(x => new object?[] { x.Name, x.Count, x.Quantity, x.Amount, x.Average, x.SharePercent }));
+                    break;
+                case "tables" or "servers":
+                    CsvExporter.Write(path, [Loc.T(section == "tables" ? "Reports.Table" : "Reports.Server"), Loc.T("Reports.Bills"), Loc.T("Reports.Guests"), Loc.T("Common.Total"), Loc.T("Reports.AverageBill"), Loc.T("Reports.PerGuest"), Loc.T("Reports.Tips")],
+                        (section == "tables" ? Report.ByTable : Report.ByServer).Select(x => new object?[] { x.Name, x.Bills, x.Guests, x.Total, x.AverageBill, x.PerGuest, x.CardTips }));
+                    break;
+                case "combos":
+                    CsvExporter.Write(path, [Loc.T("Reports.Combo"), Loc.T("Reports.ComboPart"), Loc.T("Common.Item"), Loc.T("Reports.Units"), Loc.T("Reports.ExtraPrice")],
+                        Report.ComboPicks.Select(x => new object?[] { x.Combo, x.Part, x.Item, x.Quantity, x.Extra }));
+                    break;
+                case "removed":
+                    CsvExporter.Write(path, [Loc.T("Common.Date"), Loc.T("Reports.Order"), Loc.T("Common.Item"), Loc.T("Reports.Options"), Loc.T("Common.Qty"), Loc.T("Common.Amount"), Loc.T("Common.Reason"), Loc.T("Reports.RemovedBy"), Loc.T("Reports.ApprovedBy"), Loc.T("Reports.CancelledOrder")],
+                        Report.Removed.Select(x => new object?[] { x.At, x.Order, x.Item, x.Options, x.Quantity, x.Amount, x.Reason, x.By, x.ApprovedBy, Loc.T(x.OrderCancelled ? "Common.Yes" : "Common.No") }));
+                    break;
+                case "voided":
+                    CsvExporter.Write(path, [Loc.T("Common.Date"), Loc.T("Common.Receipt"), Loc.T("Common.Total"), Loc.T("Common.Reason"), Loc.T("Common.By")],
+                        Report.VoidedSales.Select(x => new object?[] { x.At, x.Receipt, x.Total, x.Reason, x.By }));
+                    break;
+                case "reductions":
+                    CsvExporter.Write(path, [Loc.T("Common.Name"), Loc.T("Common.Items"), Loc.T("Common.Amount")], Report.Reductions.Select(x => new object?[] { x.Name, x.Quantity, x.Amount }));
+                    break;
+                case "ingredients":
+                    CsvExporter.Write(path, [Loc.T("Ingredients.Ingredient"), Loc.T("Ingredients.Unit"), Loc.T("Reports.Used"), Loc.T("Reports.Wasted"), Loc.T("Reports.CountDifference"), Loc.T("Reports.Bought"), Loc.T("Reports.TotalCost")],
+                        Report.FoodCost.Ingredients.Select(x => new object?[] { x.Name, Loc.EnumText(x.Unit), x.Used, x.Wasted, x.Difference, x.Bought, x.Cost }));
+                    break;
+                case "waste":
+                    CsvExporter.Write(path, [Loc.T("Common.Reason"), Loc.T("Reports.Count"), Loc.T("Common.Cost")], Report.FoodCost.WasteByReason.Select(x => new object?[] { x.Name, x.Count, x.Amount }));
+                    break;
                 case "returns":
                     CsvExporter.Write(path, [Loc.T("Common.Item"), Loc.T("Reports.Units"), Loc.T("Reports.Refunded")], Report.TopReturned.Select(x => new object?[] { x.Name, x.Quantity, x.Amount }));
                     break;
@@ -251,7 +305,32 @@ public sealed partial class ReportsViewModel(
             Loc.T("Common.Payments"),
         };
         lines.AddRange(r.ByPaymentMethod.Select(p => Row("  " + p.Name, M(p.Amount))));
-        if (r.CardTips > 0) lines.Add(Row("  " + Loc.T("Reports.CardTips"), M(r.CardTips)));
+        if (r.CardTips > 0)
+        {
+            lines.Add(Row("  " + Loc.T("Reports.CardTips"), M(r.CardTips)));
+            if (ShowServers) lines.AddRange(r.ByServer.Where(s => s.CardTips > 0).Select(s => Row("    " + s.Name, M(s.CardTips))));
+        }
+        if (r.ByOrderType.Count > 1)
+        {
+            lines.Add(new string('-', 42));
+            lines.Add(Loc.T("Reports.OrderTypes"));
+            lines.AddRange(r.ByOrderType.Select(t => Row($"  {t.Name} ({t.Count})", M(t.Amount))));
+        }
+        if (!r.FoodCost.IsEmpty)
+        {
+            lines.Add(new string('-', 42));
+            lines.Add(Loc.T("Reports.FoodCost"));
+            lines.Add(Row("  " + Loc.T("Reports.FoodCostItems"), M(r.FoodCost.Items)));
+            lines.Add(Row("  " + Loc.T("Reports.Waste"), M(r.FoodCost.Waste)));
+            if (r.FoodCost.Missing != 0) lines.Add(Row("  " + MissingLabel, M(MissingCost)));
+            lines.Add(Row("  " + Loc.T("Reports.FoodCostReal"), $"{M(r.FoodCost.Total)} {r.FoodCost.TotalPercent:0.#}%"));
+        }
+        if (r.RemovedItems > 0 || r.VoidedCount > 0)
+        {
+            lines.Add(new string('-', 42));
+            if (r.RemovedItems > 0) lines.Add(Row($"{Loc.T("Reports.RemovedItems")} ({r.RemovedItems})", M(r.RemovedTotal)));
+            if (r.VoidedCount > 0) lines.Add(Row(Loc.T("Reports.Voided"), r.VoidedCount.ToString()));
+        }
         if (r.ByChannel.Any(c => c.Name != Loc.EnumText(Core.SalesChannel.InStore)))
         {
             lines.Add(new string('-', 42));

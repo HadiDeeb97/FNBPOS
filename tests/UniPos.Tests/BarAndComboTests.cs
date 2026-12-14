@@ -1,6 +1,7 @@
 using UniPos.Core;
 using UniPos.Core.Entities;
 using UniPos.Core.Features;
+using UniPos.Core.Localization;
 using UniPos.Core.Menu;
 using UniPos.Data.Services;
 using Microsoft.EntityFrameworkCore;
@@ -538,5 +539,40 @@ public class BarAndComboTests
         }
         Assert.Equal(venue == Venue.Bar, menu.Any(AgeRules.IsRestricted));
         Assert.All(await db.TimeRules.GetAllAsync(), r => Assert.False(r.IsActive));
+    }
+
+    // ---- Reports --------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task The_report_says_what_happy_hour_gave_away_and_what_was_picked_in_combos()
+    {
+        await using var pub = await SetUpAsync();
+        var rule = await pub.RuleAsync(TimeRuleKind.PercentOff, 20m, pub.Beer);
+        await pub.Db.Sales.CompleteSaleAsync(pub.Sale(new CheckoutLine(pub.Beer.Id, 3))); // $1 off each
+        await pub.Db.TimeRules.DeleteAsync(rule.Id);
+        await pub.Db.Sales.CompleteSaleAsync(pub.Sale(new CheckoutLine(pub.Fries.Id, 1, UnitPrice: 3.80m))); // typed 20 cents lower
+        await pub.Db.Sales.CompleteSaleAsync(pub.Sale(new CheckoutLine(pub.Burger.Id, 1, DiscountType.Amount, 0.50m)));
+        await pub.Db.Sales.CompleteSaleAsync(pub.Sale(pub.ComboLine(2), pub.ComboLine(1, drink: pub.Beer)));
+
+        var report = await pub.Db.Reports.GetSalesReportAsync(DateTime.Today, DateTime.Today.AddDays(1));
+        Assert.Equal([("Happy hour", 3, 3m), (Loc.T("Common.Discounts"), 1, 0.50m), (Loc.T("Reports.TypedPrices"), 1, 0.20m)],
+            report.Reductions.Select(r => (r.Name, r.Quantity, r.Amount)));
+        Assert.Equal([("Main", "Burger", 3, 0m), ("Drink", "Mojito", 2, 4m), ("Drink", "Beer", 1, 0m)],
+            report.ComboPicks.Select(c => (c.Part, c.Item, c.Quantity, c.Extra)));
+        Assert.All(report.ComboPicks, c => Assert.Equal("Night combo", c.Combo));
+        Assert.Equal((Loc.EnumText(OrderType.EatIn), 4), (Assert.Single(report.ByOrderType).Name, report.ByOrderType[0].Count));
+    }
+
+    [Fact]
+    public async Task A_drink_that_only_goes_out_in_combos_is_not_reported_as_unsold()
+    {
+        await using var pub = await SetUpAsync();
+        await pub.Db.Sales.CompleteSaleAsync(pub.Sale(pub.ComboLine(2, drink: pub.Beer)));
+        var alerts = await pub.Db.Reports.GetStockAlertsAsync(DateTime.Today, DateTime.Today.AddDays(1));
+        Assert.Empty(alerts.SlowMovers);
+
+        var builder = new UniPos.Data.OnlineReports.OnlineReportsBuilder(pub.Db.Factory, pub.Db.Reports, pub.Db.Shifts, pub.Db.Orders, pub.Db.Ingredients);
+        var beer = Assert.Single(Assert.Single(await builder.CatalogAsync(DateTime.Today)).Items);
+        Assert.Equal(("Beer", 8, 2), (beer.N, beer.Q, beer.S));
     }
 }

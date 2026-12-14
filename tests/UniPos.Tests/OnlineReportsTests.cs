@@ -30,7 +30,7 @@ public class OnlineReportsTests
         {
             if (Offline) throw new HttpRequestException("No such host is known.");
             if (request.RequestUri!.AbsolutePath == "/api/health")
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"ok\":true,\"version\":1}") };
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"ok\":true,\"version\":2}") };
             Assert.Equal($"{Site}/api/upload", request.RequestUri.ToString());
             Keys.Add(request.Headers.Authorization!.Parameter!);
             Uploads.Add(JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct)).RootElement.Clone());
@@ -43,7 +43,7 @@ public class OnlineReportsTests
 
     private static (OnlineReportsService Service, OnlineReportsBuilder Builder, FakeSite Site) Create(TestDatabase db)
     {
-        var builder = new OnlineReportsBuilder(db.Factory, db.Reports, db.Shifts);
+        var builder = new OnlineReportsBuilder(db.Factory, db.Reports, db.Shifts, db.Orders, db.Ingredients);
         var site = new FakeSite();
         return (new OnlineReportsService(db.Factory, builder, new HttpClient(site)), builder, site);
     }
@@ -148,7 +148,7 @@ public class OnlineReportsTests
         Assert.Equal(doc.ByDay.Sum(d => d.Total) + 22m, live.Trend14.Sum(d => d.Total)); // + last week's sale
         var sale = live.RecentSales[0];
         var line = Assert.Single(sale.Lines);
-        Assert.Equal(("Basic Tee S", "", 1, 22m), (line.Product, line.Variant, line.Qty, line.Amount)); // what the customer paid, tax included
+        Assert.Equal(("Basic Tee S", "", 1, 22m), (line.Product, line.Options, line.Qty, line.Amount)); // what the customer paid, tax included
         Assert.True(live.OpenDrawers[0].TotalSales > 0);
 
         // The S tee: 4 sold in the last 30 days and one came back, so 3 sold; at that pace its stock lasts this many days.
@@ -179,16 +179,15 @@ public class OnlineReportsTests
 
         Assert.Equal((0, 1), (part.Part, part.Parts));
         // Counted items on the menu, A–Z: the item taken off the menu and the crepe (made to order) are left out.
-        Assert.Equal(["Basic Tee M", "Basic Tee S"], part.Products.Select(p => p.N));
-        var (m, s) = (part.Products[0], part.Products[1]);
+        Assert.Equal(["Basic Tee M", "Basic Tee S"], part.Items.Select(p => p.N));
+        var (m, s) = (part.Items[0], part.Items[1]);
         Assert.StartsWith("Tees ", s.C);
         Assert.Equal((20m, 25m), (s.P, m.P));
-        var (sRow, mRow) = (Assert.Single(s.V), Assert.Single(m.V));
-        Assert.Equal((9, 1), ((int)sRow[4]!, (int)sRow[7]!)); // one sold this month
-        Assert.Equal(tee.Items[0].Sku, (string?)sRow[2]);
-        Assert.Equal(("6221234567890", 10, 0), ((string)mRow[3]!, (int)mRow[4]!, (int)mRow[7]!));
+        Assert.Equal((9, 1), (s.Q, s.S)); // one sold this month
+        Assert.Equal(tee.Items[0].Sku, s.K);
+        Assert.Equal(("6221234567890", 10, 0), (m.B, m.Q, m.S));
         Assert.DoesNotContain("8.75", JsonSerializer.Serialize(part, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
-        Assert.DoesNotContain(part.Products, p => p.N == crepe.Name);
+        Assert.DoesNotContain(part.Items, p => p.N == crepe.Name);
     }
 
     [Fact]
@@ -219,6 +218,34 @@ public class OnlineReportsTests
         site.Uploads.Clear();
         await service.SyncAsync("till-1", "Till 1");
         Assert.DoesNotContain("catalog:0", site.AllDocKeys);
+    }
+
+    [Fact]
+    public async Task After_an_update_that_changes_the_format_the_past_goes_up_again()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (service, _, site) = Create(db);
+        await SetUpAsync(service);
+        for (var i = 0; i < 6; i++) await service.SyncAsync("till-1", "Till 1");
+        site.Uploads.Clear();
+        await service.SyncAsync("till-1", "Till 1");
+        Assert.Empty(site.AllDocKeys); // everything is there
+
+        // As an older POS left it: no format, everything sent.
+        await using (var ctx = await db.Factory.CreateDbContextAsync())
+        {
+            var row = await ctx.AppState.SingleAsync(x => x.Key == OnlineReportsService.StateKey);
+            row.Value = row.Value.Replace($"\"format\":{OnlineReportsService.FormatVersion},", "");
+            await ctx.SaveChangesAsync();
+        }
+        Assert.Equal(0, (await service.GetStateAsync()).Format);
+        site.Uploads.Clear();
+        await service.SyncAsync("till-1", "Till 1");
+        var keys = site.AllDocKeys.ToList();
+        Assert.Contains("stock", keys);
+        Assert.Contains("catalog:0", keys);
+        Assert.Contains($"day:{DateTime.Today.AddDays(-OnlineReportsService.HistoryDays):yyyy-MM-dd}", keys);
+        Assert.Equal(OnlineReportsService.FormatVersion, (await service.GetStateAsync()).Format);
     }
 
     private static async Task AgeCatalogAsync(TestDatabase db)
@@ -295,7 +322,7 @@ public class OnlineReportsTests
         Assert.All(site.Keys, k => Assert.Equal("key-123", k));
         Assert.All(site.AllDocKeys, k => Assert.Matches(DocKey, k));
         Assert.All(site.Uploads, u => Assert.True(u.GetProperty("docs").EnumerateObject().Count() <= OnlineReportsService.DocsPerUpload));
-        Assert.All(site.Uploads, u => Assert.Equal(1, u.GetProperty("v").GetInt32()));
+        Assert.All(site.Uploads, u => Assert.Equal(OnlineReportsService.FormatVersion, u.GetProperty("v").GetInt32()));
         var keys = site.AllDocKeys.ToList();
         Assert.Equal(keys.Count, keys.Distinct().Count());
         Assert.Contains("store", keys);
@@ -514,7 +541,7 @@ public class OnlineReportsTests
     {
         await using var db = await TestDatabase.CreateAsync();
         var (service, _, site) = Create(db);
-        Assert.Equal((true, 1), await service.CheckSiteAsync(Site));
+        Assert.Equal((true, 2), await service.CheckSiteAsync(Site));
         site.Offline = true;
         Assert.Equal((false, null), await service.CheckSiteAsync(Site));
     }
@@ -535,10 +562,10 @@ public class OnlineReportsTests
         var shift = await db.OpenShiftAsync();
         await SellAsync(db, shift, tee);
         await SellAsync(db, shift, tee);
-        var service = new OnlineReportsService(db.Factory, new OnlineReportsBuilder(db.Factory, db.Reports, db.Shifts), new HttpClient());
+        var service = new OnlineReportsService(db.Factory, new OnlineReportsBuilder(db.Factory, db.Reports, db.Shifts, db.Orders, db.Ingredients), new HttpClient());
         await service.SaveConfigAsync(new OnlineReportsConfig { SiteUrl = url, UploadKey = key });
 
-        Assert.Equal((true, 1), await service.CheckSiteAsync(url));
+        Assert.Equal((true, 2), await service.CheckSiteAsync(url));
         for (var i = 0; i < 6; i++)
         {
             var result = await service.SyncAsync("till-1", "Till 1");

@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using UniPos.Core;
+using UniPos.Core.Features;
 using UniPos.Core.Localization;
+using UniPos.Core.Text;
 using UniPos.Data.Services;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,7 +12,8 @@ namespace UniPos.Data.OnlineReports;
 /// Turns the POS's reports into the documents the website shows. The figures come from <see cref="ReportService"/> (the
 /// Reports page's own code), so the website and the POS always agree.
 /// </summary>
-public class OnlineReportsBuilder(IDbContextFactory<PosDbContext> factory, ReportService reports, ShiftService shifts)
+public class OnlineReportsBuilder(
+    IDbContextFactory<PosDbContext> factory, ReportService reports, ShiftService shifts, OrderService orders, IngredientService ingredients)
 {
     public const int SlowSinceDays = 60;
     private const int TopProducts = 20;
@@ -18,6 +21,9 @@ public class OnlineReportsBuilder(IDbContextFactory<PosDbContext> factory, Repor
     private const int StockRows = 200;
     private const int RecentSales = 50;
     private const int RecentCloses = 20;
+    private const int OldestOpenOrders = 50;
+    private const int TopIngredients = 20;
+    private const int LastRemoved = 20;
 
     /// <summary>The standard periods, as on the Reports page's quick buttons (weeks start on Monday).</summary>
     public static readonly IReadOnlyList<string> Periods = ["today", "yesterday", "week", "lastweek", "month", "lastmonth", "year"];
@@ -57,13 +63,17 @@ public class OnlineReportsBuilder(IDbContextFactory<PosDbContext> factory, Repor
         var oneDay = to - from == TimeSpan.FromDays(1);
         var products = Rows(r.TopProducts.Take(TopProducts));
         var before = await ProductSalesAsync(previousFrom, from, products.Select(p => p.Name).ToList(), ct);
+        var features = await FeaturesAsync(ct);
         return new ReportDoc
         {
             From = Day(from),
             To = Day(to.AddDays(-1)),
             Totals = new ReportTotals(
                 r.TotalSales, r.GrossSales, r.Discounts, r.Tax, r.NetRevenue, r.CostOfGoods, r.GrossProfit, r.MarginPercent,
-                r.Transactions, r.ItemsSold, r.AverageBasket, r.Refunds, r.ReturnsCount, r.VoidedCount, r.DeliveryFees),
+                r.Transactions, r.ItemsSold, r.AverageBasket, r.Refunds, r.ReturnsCount, r.VoidedCount, r.DeliveryFees)
+            {
+                ServiceCharges = r.ServiceCharges, CardTips = r.CardTips,
+            },
             Change = new ReportChange(r.SalesChangePercent, r.TransactionsChangePercent, r.ProfitChangePercent),
             ByDay = await DailyAsync(from, to, ct),
             ByHour = r.ByHour.Select(h => new HourPoint(h.Hour, h.Transactions, h.Total)).ToList(),
@@ -77,7 +87,19 @@ public class OnlineReportsBuilder(IDbContextFactory<PosDbContext> factory, Repor
                 ? p with { PreviousQty = b.Qty, PreviousAmount = b.Amount }
                 : p with { PreviousQty = 0, PreviousAmount = 0 }).ToList(),
             Cashiers = Rows(r.ByCashier),
-            Sizes = Rows(r.ByOption), // shown as "sizes" until the website is reworked for menus
+            Options = Rows(r.ByOption.Take(TableRows)),
+            Combos = r.ComboPicks.Take(TableRows).Select(c => new ComboPickDoc(c.Combo, c.Part, c.Item, c.Quantity)).ToList(),
+            OrderTypes = Rows(r.ByOrderType),
+            Tables = Service(r.ByTable),
+            Servers = features.OpenOrders || features.Tips ? Service(r.ByServer) : [],
+            Reductions = Rows(r.Reductions.Take(TableRows)),
+            Removed = r.RemovedItems == 0 && r.CancelledOrders == 0 ? null : new RemovedDoc(
+                r.RemovedItems, r.RemovedTotal, r.CancelledOrders, Rows(r.RemovedByUser.Take(TableRows)),
+                r.Removed.Take(LastRemoved).Select(x => new RemovedItemDoc(x.At, x.Item, x.Quantity, x.Amount, x.Reason, x.By, x.ApprovedBy)).ToList()),
+            FoodCost = r.FoodCost.IsEmpty ? null : new FoodCostDoc(
+                r.FoodCost.Items, r.FoodCost.ItemsPercent, r.FoodCost.Waste, r.FoodCost.Missing, r.FoodCost.Total, r.FoodCost.TotalPercent,
+                Rows(r.FoodCost.WasteByReason),
+                r.FoodCost.Ingredients.Take(TopIngredients).Select(i => new IngredientUseDoc(i.Name, i.UsedText, i.Cost)).ToList()),
             Channels = Rows(r.ByChannel),
             ReturnsByReason = Rows(r.ReturnsByReason.Take(TableRows)),
             TopReturned = Rows(r.TopReturned.Take(TableRows)),
@@ -88,6 +110,16 @@ public class OnlineReportsBuilder(IDbContextFactory<PosDbContext> factory, Repor
                 .Select(c => new DrawerCloseDoc(c.ClosedAt, c.Cashier, null, c.Expected, c.Counted, c.ExpectedLbp, c.CountedLbp)).ToList(),
         };
     }
+
+    /// <summary>The store's features, whichever till sends.</summary>
+    private async Task<FeatureSet> FeaturesAsync(CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        return await FeatureService.ReadAsync(db, null, ct);
+    }
+
+    private static List<ServiceDoc> Service(IEnumerable<ServiceSales> rows) =>
+        rows.Take(TableRows).Select(s => new ServiceDoc(s.Name, s.Bills, s.Guests, s.Total, s.PerGuest, s.CardTips)).ToList();
 
     /// <summary>
     /// Each day's sales and profit, worked out as the Reports page does for a period (net sales minus refunds, minus the
@@ -210,7 +242,7 @@ public class OnlineReportsBuilder(IDbContextFactory<PosDbContext> factory, Repor
             .OrderByDescending(s => s.CreatedAt).Take(RecentSales)
             .Select(s => new
             {
-                s.Id, s.ReceiptNumber, s.CreatedAt, Cashier = s.User != null ? s.User.FullName : null, s.Total, s.Status, s.Channel,
+                s.Id, s.ReceiptNumber, s.CreatedAt, Cashier = s.User != null ? s.User.FullName : null, s.Total, s.Status, s.Channel, s.OrderType, s.TableName,
                 Items = s.Lines.Sum(l => (int?)l.Quantity) ?? 0,
             })
             .ToListAsync(ct);
@@ -238,40 +270,60 @@ public class OnlineReportsBuilder(IDbContextFactory<PosDbContext> factory, Repor
             drawers,
             sales.Select(s => new RecentSaleDoc(
                 s.ReceiptNumber, s.CreatedAt, s.Cashier, s.Total, s.Items, s.Status == SaleStatus.Voided ? "voided" : "completed",
-                s.Channel == SalesChannel.InStore ? null : Loc.EnumText(s.Channel)) { Lines = lines[s.Id].ToList() }).ToList(),
+                s.Channel == SalesChannel.InStore ? null : Loc.EnumText(s.Channel))
+            {
+                Lines = lines[s.Id].ToList(), Type = Loc.EnumText(s.OrderType), Table = s.TableName,
+            }).ToList(),
             closes, low, outOfStock)
         {
             Trend14 = await DailyAsync(today.AddDays(-13), today.AddDays(1), ct),
+            OpenOrders = await OpenOrdersAsync(ct),
         };
+    }
+
+    private async Task<OpenOrdersDoc?> OpenOrdersAsync(CancellationToken ct)
+    {
+        var open = await orders.GetOpenAsync(ct: ct);
+        if (open.Count == 0 && !(await FeaturesAsync(ct)).OpenOrders) return null;
+        return new OpenOrdersDoc(open.Count, open.Sum(o => o.Total), open.Sum(o => o.Order.Guests ?? 0),
+            open.Take(OldestOpenOrders).Select(o => new OpenOrderDoc(
+                // A table's order is called after it (a split bill, "Table 4 (2)"); any other name stays in the shop.
+                o.Order.Table is null ? null : o.Order.Label, o.Order.OrderNumber, Loc.EnumText(o.Order.OrderType), o.Order.Server?.FullName,
+                o.Order.OpenedAt, o.Order.Guests ?? 0, o.Order.ItemCount, o.Total, o.Order.BillPrintedAt is not null)).ToList());
     }
 
     public async Task<StockDoc> StockAsync(DateTime today, CancellationToken ct = default)
     {
         var valuation = await reports.GetInventoryValuationAsync(ct);
         var alerts = await reports.GetStockAlertsAsync(today.Date.AddDays(-SlowSinceDays), today.Date.AddDays(1), ct);
-        var skus = alerts.LowStock.Take(StockRows).Select(a => a.Sku).ToList();
-        var since = today.Date.AddDays(-30);
         await using var db = await factory.CreateDbContextAsync(ct);
-        var sold30 = await db.SaleLines.AsNoTracking()
-            .Where(l => l.Sale!.Status == SaleStatus.Completed && l.Sale.CreatedAt >= since && skus.Contains(l.Sku))
-            .GroupBy(l => l.Sku)
-            .Select(g => new { Sku = g.Key, Qty = g.Sum(l => l.Quantity - l.ReturnedQuantity) })
-            .ToDictionaryAsync(x => x.Sku, x => x.Qty, ct);
+        var sold30 = await ReportService.SoldSinceAsync(db, today.Date.AddDays(-30), ct);
         return new StockDoc(
             valuation.Skus, valuation.Units, valuation.CostValue, valuation.RetailValue,
             alerts.LowStock.Count, valuation.OutOfStockCount, SlowSinceDays,
             Rows(valuation.ByCategoryCost.Take(TableRows)),
             alerts.LowStock.Take(StockRows).Select(a =>
             {
-                var sold = sold30.GetValueOrDefault(a.Sku);
-                return new LowStockDoc(a.Product, "", a.Sku, a.Stock, a.ReorderLevel)
+                var sold = sold30.GetValueOrDefault(a.Id);
+                return new LowStockDoc(a.Product, a.Sku, a.Stock, a.ReorderLevel)
                 {
                     Sold30 = sold,
                     // At the last 30 days' pace; nothing when it hasn't sold (it isn't running out).
                     DaysLeft = a.Stock <= 0 ? 0 : sold > 0 ? (int)Math.Floor(a.Stock / (sold / 30m)) : null,
                 };
             }).ToList(),
-            alerts.SlowMovers.Take(StockRows).Select(a => new SlowMoverDoc(a.Product, "", a.Stock, a.CostValue, a.LastSold)).ToList());
+            alerts.SlowMovers.Take(StockRows).Select(a => new SlowMoverDoc(a.Product, a.Stock, a.CostValue, a.LastSold)).ToList())
+        {
+            Ingredients = (await FeaturesAsync(ct)).Recipes ? await IngredientsAsync(ct) : null,
+        };
+    }
+
+    private async Task<IngredientStockDoc> IngredientsAsync(CancellationToken ct)
+    {
+        var all = await ingredients.GetAsync(ct: ct);
+        return new IngredientStockDoc(all.Count, all.Sum(i => i.StockValue), all.Count(i => i.Stock < 0),
+            all.Where(i => i.IsLow).OrderByDescending(i => i.Stock < 0).ThenBy(i => i.Name).Take(StockRows)
+                .Select(i => new LowIngredientDoc(i.Name, QuantityText.Format(i.Stock, i.Unit), QuantityText.Format(i.ReorderLevel, i.Unit), i.Stock < 0)).ToList());
     }
 
     /// <summary>Items per part of the item list (about 100 bytes each, far below D1's 2 MB per row).</summary>
@@ -280,10 +332,7 @@ public class OnlineReportsBuilder(IDbContextFactory<PosDbContext> factory, Repor
     /// <summary>Parts at most (40,000 items), as many as the website reads in one request.</summary>
     public const int CatalogMaxParts = 10;
 
-    /// <summary>
-    /// Every counted item with its stock, for the website's stock search, A–Z. Each is one row in the website's old
-    /// size/colour format (both empty) until the website is reworked for menus. Two queries; the 30-day sales use the sales date index.
-    /// </summary>
+    /// <summary>Every counted item with its stock, for the website's stock search, A–Z.</summary>
     public async Task<List<CatalogDoc>> CatalogAsync(DateTime today, CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
@@ -291,38 +340,15 @@ public class OnlineReportsBuilder(IDbContextFactory<PosDbContext> factory, Repor
             .Where(p => p.IsActive && p.TrackStock)
             .Select(p => new
             {
-                p.Id, Product = p.Name, Category = p.Category != null ? p.Category.Name : null, p.Price, p.Sku, p.Barcode, p.StockQuantity, p.ReorderLevel,
+                p.Id, p.Name, Category = p.Category != null ? p.Category.Name : null, p.Price, p.Sku, p.Barcode, p.StockQuantity, p.ReorderLevel,
             })
             .ToListAsync(ct);
-        var since = today.Date.AddDays(-30);
-        var sold = await db.SaleLines.AsNoTracking()
-            .Where(l => l.Sale!.Status == SaleStatus.Completed && l.Sale.CreatedAt >= since)
-            .GroupBy(l => l.ProductId)
-            .Select(g => new { Id = g.Key, Qty = g.Sum(l => l.Quantity - l.ReturnedQuantity) })
-            .ToDictionaryAsync(x => x.Id, x => x.Qty, ct);
-
-        var products = items
-            .Select(i => new CatalogProduct(i.Product, i.Category, null, null, i.Price,
-            [
-                new object?[] { "", "", i.Sku, Blank(i.Barcode), i.StockQuantity, i.ReorderLevel, null, sold.GetValueOrDefault(i.Id) },
-            ]))
+        var sold = await ReportService.SoldSinceAsync(db, today.Date.AddDays(-30), ct);
+        var parts = items
+            .Select(i => new CatalogItem(i.Name, i.Category, i.Price, i.Sku, Blank(i.Barcode), i.StockQuantity, i.ReorderLevel, sold.GetValueOrDefault(i.Id)))
             .OrderBy(p => p.N, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
-
-        // Whole products per part, up to the part size.
-        var parts = new List<List<CatalogProduct>> { new() };
-        var count = 0;
-        foreach (var product in products)
-        {
-            if (count > 0 && count + product.V.Count > CatalogPartSize)
-            {
-                if (parts.Count == CatalogMaxParts) break;
-                parts.Add([]);
-                count = 0;
-            }
-            parts[^1].Add(product);
-            count += product.V.Count;
-        }
+            .Chunk(CatalogPartSize).Take(CatalogMaxParts).ToList();
+        if (parts.Count == 0) parts.Add([]); // the website says "no items" instead of still waiting for the list
         return parts.Select((list, i) => new CatalogDoc(i, parts.Count, list)).ToList();
     }
 

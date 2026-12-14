@@ -505,17 +505,7 @@ tr:nth-child(3) .rank { background: linear-gradient(135deg, #fed7aa, #c2410c); c
 .item-price { text-align: end; flex: none; }
 .item-price strong { font-size: 15px; }
 .item-total { display: flex; gap: 10px; align-items: center; font-size: 12.5px; }
-.chips-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
-.stock-chip { display: grid; gap: 1px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); min-width: 0; }
-.stock-chip .chip-label { font-size: 12px; font-weight: 600; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stock-chip strong { font-size: 18px; letter-spacing: -.02em; }
-.stock-chip .chip-sub { font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stock-chip.in strong { color: var(--good); }
-.stock-chip.low { background: var(--warn-soft); border-color: transparent; }
-.stock-chip.low strong { color: var(--warn); }
-.stock-chip.out { background: var(--bad-soft); border-color: transparent; }
-.stock-chip.out strong { color: var(--bad); font-size: 15px; }
-.stock-chip.match { outline: 2px solid var(--accent); outline-offset: 1px; }
+.item-card.match { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tool.more { justify-self: center; grid-column: 1 / -1; padding: 0 18px; height: 40px; }
 
 /* Skeleton and empty */

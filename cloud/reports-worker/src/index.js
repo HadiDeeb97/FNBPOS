@@ -23,7 +23,7 @@ import { ensureSchema, getMeta, setMeta } from "./db.js";
 import { fromBase64, hmac, randomToken, sameSecret, sha256, toBase64 } from "./crypto.js";
 
 /** Bumped when the upload format changes; the POS reads it from /api/health. */
-const VERSION = 1;
+const VERSION = 2;
 
 const SESSION_DAYS = 30;
 const MAX_FAILURES = 5;

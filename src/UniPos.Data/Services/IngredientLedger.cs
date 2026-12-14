@@ -8,15 +8,18 @@ namespace UniPos.Data.Services;
 /// <summary>Every change of an ingredient's stock goes through here, so its history always adds up.</summary>
 internal static class IngredientLedger
 {
-    /// <summary>Stock may go below zero: a sale is never stopped because of a count.</summary>
+    /// <summary>
+    /// Stock may go below zero: a sale is never stopped because of a count. <paramref name="unitCost"/> is for putting back what
+    /// was taken at another price; the ingredient's own otherwise.
+    /// </summary>
     public static void Apply(PosDbContext db, Ingredient ingredient, decimal change, StockMovementType type, int? userId,
-        string? reference = null, string? notes = null)
+        string? reference = null, string? notes = null, decimal? unitCost = null)
     {
         ingredient.Stock += change;
         db.IngredientMovements.Add(new IngredientMovement
         {
             Ingredient = ingredient, IngredientId = ingredient.Id, Type = type, QuantityChange = change, QuantityAfter = ingredient.Stock,
-            UserId = userId, Reference = reference, Notes = notes, CreatedAt = DateTime.Now,
+            UnitCost = Math.Round(unitCost ?? ingredient.UnitCost, 6), UserId = userId, Reference = reference, Notes = notes, CreatedAt = DateTime.Now,
         });
     }
 
@@ -66,13 +69,13 @@ internal static class IngredientLedger
         var moved = await db.IngredientMovements.AsNoTracking()
             .Where(m => m.Reference == reference && m.Type == taken)
             .GroupBy(m => m.IngredientId)
-            .Select(g => new { g.Key, Change = g.Sum(m => m.QuantityChange) })
-            .ToDictionaryAsync(x => x.Key, x => x.Change, ct);
+            .Select(g => new { g.Key, Change = g.Sum(m => m.QuantityChange), Cost = g.Sum(m => m.QuantityChange * m.UnitCost) })
+            .ToDictionaryAsync(x => x.Key, ct);
         if (moved.Count == 0) return;
         var ids = moved.Keys.ToList();
         foreach (var ingredient in await db.Ingredients.Where(i => ids.Contains(i.Id)).OrderBy(i => i.Id).ToListAsync(ct))
-            if (moved[ingredient.Id] != 0)
-                Apply(db, ingredient, -moved[ingredient.Id], type, userId, reference, notes);
+            if (moved[ingredient.Id] is { Change: not 0 } taking)
+                Apply(db, ingredient, -taking.Change, type, userId, reference, notes, taking.Cost / taking.Change);
     }
 }
 

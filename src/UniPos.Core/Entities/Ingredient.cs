@@ -74,6 +74,9 @@ public class IngredientMovement : Entity
     public decimal QuantityChange { get; set; }
     public decimal QuantityAfter { get; set; }
 
+    /// <summary>What one gram, millilitre or piece cost then, so the food cost of a past month doesn't change with the prices.</summary>
+    public decimal UnitCost { get; set; }
+
     /// <summary>Receipt, purchase order or waste number the movement relates to.</summary>
     public string? Reference { get; set; }
     public string? Notes { get; set; }

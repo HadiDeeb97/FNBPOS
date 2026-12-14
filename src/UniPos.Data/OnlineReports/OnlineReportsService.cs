@@ -67,6 +67,9 @@ public sealed record OnlineReportsState
     /// <summary>When the item list was last looked at.</summary>
     public DateTime? CatalogUtc { get; init; }
 
+    /// <summary>The <see cref="OnlineReportsService.FormatVersion"/> everything below was sent in.</summary>
+    public int Format { get; init; }
+
     /// <summary>Finished days and months already on the website.</summary>
     public string? DaysThrough { get; init; }
     public string? MonthsThrough { get; init; }
@@ -128,7 +131,7 @@ public class OnlineReportsService(IDbContextFactory<PosDbContext> factory, Onlin
     private static readonly TimeSpan LeaseTime = TimeSpan.FromMinutes(12);
 
     /// <summary>The website's upload format (cloud/reports-worker, VERSION).</summary>
-    public const int FormatVersion = 1;
+    public const int FormatVersion = 2;
 
     /// <summary>D1's free plan allows 50 queries per request; the website takes up to 30 documents per upload.</summary>
     public const int DocsPerUpload = 25;
@@ -255,6 +258,9 @@ public class OnlineReportsService(IDbContextFactory<PosDbContext> factory, Onlin
             await SaveStateAsync(state with { PausedUntilUtc = NextUtcMidnight(), Error = nameof(OnlineReportsError.Limit), ErrorDetail = "daily cap" }, ct);
             return new SyncResult(SyncOutcome.Paused, Error: OnlineReportsError.Limit);
         }
+        // The past days and months on the website are in the old format: they are worked out and sent again.
+        if (state.Format != FormatVersion)
+            state = state with { Format = FormatVersion, Sent = [], FullUploadUtc = null, CatalogUtc = null, DaysThrough = null, MonthsThrough = null };
         var sent = new Dictionary<string, string>(state.Sent);
         var now = DateTime.Now;
         var today = now.Date;

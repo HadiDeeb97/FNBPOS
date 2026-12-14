@@ -188,7 +188,10 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             e.Property(x => x.QuantityAfter).HasPrecision(18, 3);
             e.Property(x => x.Reference).HasMaxLength(32);
             e.Property(x => x.Notes).HasMaxLength(500);
+            e.Property(x => x.UnitCost).HasPrecision(18, 6);
             e.HasIndex(x => new { x.IngredientId, x.CreatedAt });
+            // The food cost report adds up a period's movements of every ingredient.
+            e.HasIndex(x => x.CreatedAt).IncludeProperties(x => new { x.IngredientId, x.Type, x.QuantityChange, x.UnitCost });
             // What a receipt or a waste entry took, to put it back.
             e.HasIndex(x => x.Reference);
             e.HasOne(x => x.Ingredient).WithMany().HasForeignKey(x => x.IngredientId).OnDelete(DeleteBehavior.Cascade);

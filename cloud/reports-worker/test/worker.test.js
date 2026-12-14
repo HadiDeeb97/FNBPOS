@@ -27,7 +27,7 @@ function upload(payload, key = UPLOAD_KEY) {
   return call("/api/upload", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ v: 1, ...payload }),
+    body: JSON.stringify({ v: 2, ...payload }),
   });
 }
 
@@ -65,7 +65,7 @@ test("serves the pages with a strict content policy", async () => {
   assert.equal((await call("/app.js")).headers.get("Content-Type"), "text/javascript; charset=utf-8");
   assert.equal((await call("/nope")).status, 404);
   const health = await (await call("/api/health")).json();
-  assert.deepEqual(health, { ok: true, version: 1 });
+  assert.deepEqual(health, { ok: true, version: 2 });
 });
 
 test("refuses uploads without the shop's key", async () => {
@@ -93,7 +93,7 @@ test("reports can only be read after signing in", async () => {
 test("signs in with the POS username and password, and reads the reports", async () => {
   await upload({
     docs: {
-      store: { name: "Rami Boutique", currency: "$", lbp: true, language: "en" },
+      store: { name: "Rami's Kitchen", currency: "$", lbp: true, language: "en" },
       "period:today": { from: "2026-10-23", to: "2026-10-23", totals: { totalSales: 120.5 } },
       "day:2026-10-22": { from: "2026-10-22", to: "2026-10-22" },
       "month:2026-09": { from: "2026-09-01", to: "2026-09-30" },
@@ -106,7 +106,7 @@ test("signs in with the POS username and password, and reads the reports", async
   assert.match(response.headers.get("Set-Cookie"), /HttpOnly; SameSite=Strict/);
 
   const me = await (await get("/api/me", cookie)).json();
-  assert.equal(me.store.name, "Rami Boutique");
+  assert.equal(me.store.name, "Rami's Kitchen");
   assert.deepEqual(me.days, ["2026-10-22"]);
   assert.deepEqual(me.months, ["2026-09"]);
   assert.ok(me.lastUpload > 0);
@@ -119,12 +119,12 @@ test("signs in with the POS username and password, and reads the reports", async
 });
 
 test("the item list is stored in parts and read back", async () => {
-  const part = (i) => ({ part: i, parts: 2, products: [{ n: `Tee ${i}`, c: "Tees", b: null, s: null, p: 20, v: [["S", "Black", `T${i}-S`, null, 4, 2, null, 1]] }] });
+  const part = (i) => ({ part: i, parts: 2, items: [{ n: `Cola ${i}`, c: "Drinks", p: 2, k: `COLA-${i}`, b: null, q: 4, r: 2, s: 1 }] });
   await upload({ docs: { "catalog:0": part(0), "catalog:1": part(1) }, users: [account("owner", "secret-pass")] });
   assert.equal((await upload({ docs: { "catalog:10": part(10) } })).status, 400, "ten parts at most");
   const { cookie } = await signIn("owner", "secret-pass");
   const docs = await (await get("/api/docs?keys=catalog:0,catalog:1", cookie)).json();
-  assert.equal(docs.docs["catalog:1"].body.products[0].v[0][2], "T1-S");
+  assert.equal(docs.docs["catalog:1"].body.items[0].k, "COLA-1");
   assert.equal(docs.docs["catalog:0"].body.parts, 2);
 });
 
@@ -206,14 +206,14 @@ test("old days are removed, months are kept", async () => {
 });
 
 test("the sign-in page knows the shop, and Google's code is on the page once the POS sends it", async () => {
-  await upload({ docs: { store: { name: "Rami Boutique", currency: "$", language: "ar", googleVerification: "AbC123_xyz-987654321" } } });
-  assert.deepEqual(await (await call("/api/public")).json(), { name: "Rami Boutique", language: "ar" });
+  await upload({ docs: { store: { name: "Rami's Kitchen", currency: "$", language: "ar", googleVerification: "AbC123_xyz-987654321" } } });
+  assert.deepEqual(await (await call("/api/public")).json(), { name: "Rami's Kitchen", language: "ar" });
   const page = await (await call("/")).text();
   assert.match(page, /<meta name="google-site-verification" content="AbC123_xyz-987654321">/);
   assert.equal((await call("/")).headers.get("X-Robots-Tag"), "noindex, nofollow");
   assert.match(await (await call("/robots.txt")).text(), /Allow: \//);
 
-  await upload({ docs: { store: { name: "Rami Boutique", currency: "$", language: "ar" } } });
+  await upload({ docs: { store: { name: "Rami's Kitchen", currency: "$", language: "ar" } } });
   assert.doesNotMatch(await (await call("/")).text(), /google-site-verification/);
 });
 

@@ -7,7 +7,7 @@ import { money0, percent, hourLabel, number } from "./format.js";
 export function monthForecast(monthDoc, now = new Date()) {
   if (!monthDoc?.totals) return null;
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  // Today counts as the part of it that has gone (shops are open roughly 9 to 21).
+  // Today counts as the part of it that has gone (places are open roughly 9 to 21).
   const hour = now.getHours() + now.getMinutes() / 60;
   const todayPart = Math.min(1, Math.max(0.1, (hour - 9) / 12));
   const elapsed = now.getDate() - 1 + todayPart;
@@ -27,6 +27,9 @@ export function insights({ today, month, live, stock, target }) {
     if (change >= 3) list.push(["good", "trend", t("insSalesUp", percent(change))]);
     else if (change <= -3) list.push(["bad", "trend", t("insSalesDown", percent(Math.abs(change)))]);
   }
+
+  const open = live?.openOrders;
+  if (open?.count) list.push(["info", "sales", t("insOpenOrders", number(open.count), money0(open.total))]);
 
   const hours = today?.byHour ?? [];
   if (hours.length >= 2) {
@@ -59,6 +62,9 @@ export function insights({ today, month, live, stock, target }) {
     if (mt.marginPercent >= 45) list.push(["good", "trend", t("insMarginUp", percent(mt.marginPercent))]);
     else if (mt.marginPercent > 0 && mt.marginPercent < 25) list.push(["warn", "alert", t("insMarginLow", percent(mt.marginPercent))]);
   }
+
+  const food = month?.foodCost?.totalPercent;
+  if (food > 0) list.push([food <= 35 ? "good" : "warn", "tag", t("insFoodCost", percent(food))]);
 
   const customers = month?.customers;
   if (customers?.customers >= 5) list.push(["info", "user", t("insRepeat", percent((customers.returning / customers.customers) * 100))]);
