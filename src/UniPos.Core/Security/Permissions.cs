@@ -38,14 +38,29 @@ public enum Permission
 
     /// <summary>Erase a sale for good (stock back, balances reversed, the sale gone from history and reports).</summary>
     DeleteSales,
+
+    /// <summary>Take items that were already sent to the kitchen off an open order, or cancel the order.</summary>
+    VoidSentItems,
+
+    /// <summary>Take the service charge off an order.</summary>
+    RemoveServiceCharge,
+
+    /// <summary>Take payments and run a cash drawer. Waiters take orders without it.</summary>
+    TakePayments,
+
+    /// <summary>Change the floor plan: areas and tables.</summary>
+    ManageTables,
 }
 
 public static class Permissions
 {
+    private static readonly HashSet<Permission> WaiterPermissions = [Permission.Sell];
+
     // Refunds are for managers: food can't come back to the shelf, so a refund is money out of the drawer.
     private static readonly HashSet<Permission> CashierPermissions =
     [
         Permission.Sell,
+        Permission.TakePayments,
         Permission.ManageCustomers,
         Permission.ViewProducts,
     ];
@@ -69,6 +84,9 @@ public static class Permissions
         Permission.ViewCustomerSpending,
         Permission.SettleByTransfer,
         Permission.DeleteSales,
+        Permission.VoidSentItems,
+        Permission.RemoveServiceCharge,
+        Permission.ManageTables,
     ];
 
     public static bool Has(UserRole role, Permission permission) => role switch
@@ -76,6 +94,7 @@ public static class Permissions
         UserRole.Admin => true,
         UserRole.Manager => ManagerPermissions.Contains(permission),
         UserRole.Cashier => CashierPermissions.Contains(permission),
+        UserRole.Waiter => WaiterPermissions.Contains(permission),
         _ => false,
     };
 }

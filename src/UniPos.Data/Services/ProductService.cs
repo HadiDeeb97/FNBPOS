@@ -7,6 +7,9 @@ using UniPos.Core.Localization;
 
 namespace UniPos.Data.Services;
 
+/// <summary>An item of the menu in a list to choose from.</summary>
+public sealed record ItemChoice(int Id, string Name, bool IsCombo);
+
 /// <summary>The menu: items, with the modifier groups each one offers.</summary>
 public class ProductService(IDbContextFactory<PosDbContext> factory)
 {
@@ -39,6 +42,14 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
         return await LoadAsync(db, ids, ct);
     }
 
+    /// <summary>Every item on the menu by name, for choosing what goes in a combo or has a happy hour.</summary>
+    public async Task<List<ItemChoice>> GetChoicesAsync(CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        return await db.Products.AsNoTracking().Where(p => p.IsActive).OrderBy(p => p.Name)
+            .Select(p => new ItemChoice(p.Id, p.Name, p.IsCombo)).ToListAsync(ct);
+    }
+
     public async Task<Product?> GetAsync(int id, CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
@@ -60,8 +71,24 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
             .Include(p => p.Supplier)
             .Where(p => ids.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, ct);
+        var combos = found.Values.Where(p => p.IsCombo).Select(p => p.Id).ToList();
+        if (combos.Count > 0)
+        {
+            var parts = (await PartsOf(db, combos).AsNoTracking().ToListAsync(ct)).ToLookup(p => p.ProductId);
+            foreach (var id in combos) found[id].ComboParts = parts[id].ToList();
+        }
         return ids.Where(found.ContainsKey).Select(id => found[id]).ToList();
     }
+
+    /// <summary>The parts of these combos, with every item that can be picked and its own options.</summary>
+    internal static IQueryable<ComboPart> PartsOf(PosDbContext db, List<int> comboIds) =>
+        db.ComboParts
+            .Include(p => p.Choices).ThenInclude(c => c.Product).ThenInclude(p => p!.Category)
+            .Include(p => p.Choices).ThenInclude(c => c.Product).ThenInclude(p => p!.Station)
+            .Include(p => p.Choices).ThenInclude(c => c.Product).ThenInclude(p => p!.ModifierGroups).ThenInclude(g => g.ModifierGroup).ThenInclude(g => g!.Options)
+            .Where(p => comboIds.Contains(p.ProductId))
+            .OrderBy(p => p.SortOrder).ThenBy(p => p.Id)
+            .AsSplitQuery();
 
     /// <summary>An item with its category and its groups with all their options (switched-off ones too: the caller filters).</summary>
     internal static IQueryable<Product> WithOptions(IQueryable<Product> query) =>
@@ -162,6 +189,7 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
             throw new BusinessRuleException(Loc.T("Err.GroupNotFound"));
         if (product.StationId is { } stationId && !await db.Stations.AnyAsync(s => s.Id == stationId, ct))
             throw new BusinessRuleException(Loc.T("Err.StationNotFound"));
+        if (product.IsCombo) await CheckComboAsync(db, product, ct);
 
         Product entity;
         var isNew = product.Id == 0;
@@ -172,7 +200,7 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
         }
         else
         {
-            entity = await db.Products.Include(p => p.ModifierGroups).FirstOrDefaultAsync(p => p.Id == product.Id, ct)
+            entity = await db.Products.Include(p => p.ModifierGroups).Include(p => p.ComboParts).ThenInclude(c => c.Choices).AsSplitQuery().FirstOrDefaultAsync(p => p.Id == product.Id, ct)
                      ?? throw new BusinessRuleException(Loc.T("Err.ProductNotFound"));
         }
 
@@ -180,11 +208,24 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
         entity.Description = QueryHelpers.Clean(product.Description);
         entity.CategoryId = product.CategoryId;
         entity.SupplierId = product.SupplierId;
-        entity.StationId = product.StationId;
         entity.Price = Money.Round(product.Price);
-        entity.Cost = Money.Round(product.Cost);
+        entity.TakeawayPrice = product.TakeawayPrice is { } takeaway ? Money.Round(takeaway) : null;
+        entity.DeliveryPrice = product.DeliveryPrice is { } delivery ? Money.Round(delivery) : null;
         entity.SoldOut = product.SoldOut;
-        entity.TrackStock = product.TrackStock;
+        entity.AgeRestricted = product.AgeRestricted;
+        // A combo is made, costed and counted as the items picked in it.
+        if (product.IsCombo && !isNew && entity is { TrackStock: true, StockQuantity: not 0 }) throw new BusinessRuleException(Loc.T("Err.ComboHasStock"));
+        entity.IsCombo = product.IsCombo;
+        entity.StationId = product.IsCombo ? null : product.StationId;
+        entity.Cost = product.IsCombo ? 0 : Money.Round(product.Cost);
+        var recipe = isNew ? [] : await db.RecipeLines.AsNoTracking().Include(r => r.Ingredient).Where(r => r.ProductId == product.Id).ToListAsync(ct);
+        if (recipe.Count > 0)
+        {
+            // What it is made of is either counted itself, or its ingredients are: never both.
+            if (product.IsCombo || product.TrackStock) throw new BusinessRuleException(Loc.T("Err.ItemHasRecipe", name));
+            if ((await FeatureService.ReadAsync(db, null, ct)).Recipes) entity.Cost = RecipeCosts.Cost(recipe);
+        }
+        entity.TrackStock = product is { IsCombo: false, TrackStock: true };
         entity.ReorderLevel = Math.Max(0, product.ReorderLevel);
         entity.IsActive = product.IsActive;
 
@@ -198,8 +239,10 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
             throw new BusinessRuleException(Loc.T("Err.BarcodeUsed", barcode));
         entity.Barcode = barcode;
 
+        SetParts(db, entity, product.IsCombo ? product.ComboParts : []);
+
         entity.ModifierGroups.Clear();
-        foreach (var (link, order) in product.ModifierGroups.Select((g, i) => (g, i)))
+        foreach (var (link, order) in (product.IsCombo ? [] : product.ModifierGroups).Select((g, i) => (g, i)))
             entity.ModifierGroups.Add(new ProductModifierGroup { ModifierGroupId = link.ModifierGroupId, SortOrder = order });
 
         if (isNew && entity.TrackStock)
@@ -226,6 +269,58 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
         return (await GetAsync(entity.Id, ct))!;
     }
 
+    private static async Task CheckComboAsync(PosDbContext db, Product combo, CancellationToken ct)
+    {
+        if (combo.ComboParts.Count == 0) throw new BusinessRuleException(Loc.T("Err.ComboNeedsPart"));
+        if (combo.ComboParts.Any(p => string.IsNullOrWhiteSpace(p.Name))) throw new BusinessRuleException(Loc.T("Err.ComboPartName"));
+        foreach (var part in combo.ComboParts)
+        {
+            if (part.Choices.Count == 0) throw new BusinessRuleException(Loc.T("Err.ComboPartEmpty", part.Name.Trim()));
+            if (part.Choices.Any(c => c.ExtraPrice < 0)) throw new BusinessRuleException(Loc.T("Err.PriceCostNegative"));
+            if (part.Choices.GroupBy(c => c.ProductId).Any(g => g.Count() > 1)) throw new BusinessRuleException(Loc.T("Err.ComboChoiceTwice", part.Name.Trim()));
+        }
+        var ids = combo.ComboParts.SelectMany(p => p.Choices).Select(c => c.ProductId).Distinct().ToList();
+        if (await db.Products.CountAsync(p => ids.Contains(p.Id) && !p.IsCombo && p.Id != combo.Id, ct) != ids.Count)
+            throw new BusinessRuleException(Loc.T("Err.ComboInCombo"));
+        if (combo.Id != 0 && await db.ComboChoices.AnyAsync(c => c.ProductId == combo.Id, ct))
+            throw new BusinessRuleException(Loc.T("Err.ComboInCombo"));
+    }
+
+    /// <summary>
+    /// The parts as given. Parts and choices that stay keep their ids, so a combo waiting in a cart at another till still
+    /// fits after its price or name was changed.
+    /// </summary>
+    private static void SetParts(PosDbContext db, Product entity, IReadOnlyList<ComboPart> parts)
+    {
+        var keep = parts.Where(p => p.Id != 0).Select(p => p.Id).ToHashSet();
+        foreach (var gone in entity.ComboParts.Where(p => !keep.Contains(p.Id)).ToList())
+        {
+            entity.ComboParts.Remove(gone);
+            db.ComboParts.Remove(gone);
+        }
+        foreach (var (incoming, order) in parts.Select((p, i) => (p, i)))
+        {
+            var part = incoming.Id == 0 ? null : entity.ComboParts.FirstOrDefault(p => p.Id == incoming.Id);
+            if (part is null) entity.ComboParts.Add(part = new ComboPart());
+            part.Name = incoming.Name.Trim();
+            part.SortOrder = order;
+
+            var products = incoming.Choices.Select(c => c.ProductId).ToHashSet();
+            foreach (var gone in part.Choices.Where(c => !products.Contains(c.ProductId)).ToList())
+            {
+                part.Choices.Remove(gone);
+                db.ComboChoices.Remove(gone);
+            }
+            foreach (var (wanted, at) in incoming.Choices.Select((c, i) => (c, i)))
+            {
+                var choice = part.Choices.FirstOrDefault(c => c.ProductId == wanted.ProductId);
+                if (choice is null) part.Choices.Add(choice = new ComboChoice { ProductId = wanted.ProductId });
+                choice.ExtraPrice = Money.Round(wanted.ExtraPrice);
+                choice.SortOrder = at;
+            }
+        }
+    }
+
     /// <summary>True while the store has no menu yet (no item, no category): a sample menu can be added.</summary>
     public async Task<bool> IsMenuEmptyAsync(CancellationToken ct = default)
     {
@@ -239,6 +334,7 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
         await using var db = await factory.CreateDbContextAsync(ct);
         if (await db.Products.AnyAsync(ct) || await db.Categories.AnyAsync(ct)) throw new BusinessRuleException(Loc.T("Err.MenuNotEmpty"));
         Seeding.SampleMenus.Add(db, venue);
+        if (venue == Venue.Restaurant && !await db.DiningTables.AnyAsync(ct)) Seeding.SampleMenus.AddFloorPlan(db);
         await db.SaveChangesAsync(ct);
     }
 
@@ -280,17 +376,22 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
 
     /// <summary>
     /// Sold, ordered, or stock moved other than the opening stock (adjustments, write-offs, counts): deleting would
-    /// erase that history, so such items are deactivated instead.
+    /// erase that history, so such items are deactivated instead. So are items offered in a combo.
     /// </summary>
     private static async Task<bool> HasHistoryAsync(PosDbContext db, int productId, CancellationToken ct) =>
         await db.SaleLines.AnyAsync(l => l.ProductId == productId, ct)
+        || await db.OrderLines.AnyAsync(l => l.ProductId == productId, ct)
+        || await db.ComboChoices.AnyAsync(c => c.ProductId == productId, ct)
+        || await db.SaleLineParts.AnyAsync(p => p.ProductId == productId, ct)
+        || await db.OrderLineParts.AnyAsync(p => p.ProductId == productId, ct)
         || await db.PurchaseOrderLines.AnyAsync(l => l.ProductId == productId, ct)
+        || await db.WasteEntries.AnyAsync(w => w.ProductId == productId, ct)
         || await db.StockMovements.AnyAsync(m => m.ProductId == productId && m.Type != StockMovementType.InitialStock, ct);
 
     private static void Validate(Product product)
     {
         if (string.IsNullOrWhiteSpace(product.Name)) throw new BusinessRuleException(Loc.T("Err.ProductNameRequired"));
         if (product.CategoryId == 0) throw new BusinessRuleException(Loc.T("Err.ChooseCategory"));
-        if (product.Price < 0 || product.Cost < 0) throw new BusinessRuleException(Loc.T("Err.PriceCostNegative"));
+        if (product.Price < 0 || product.Cost < 0 || product.TakeawayPrice < 0 || product.DeliveryPrice < 0) throw new BusinessRuleException(Loc.T("Err.PriceCostNegative"));
     }
 }

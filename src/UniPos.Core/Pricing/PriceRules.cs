@@ -41,7 +41,23 @@ public static class PriceRules
         return decimal.TryParse(t, style, System.Globalization.CultureInfo.InvariantCulture, out price);
     }
 
+    /// <summary>What one brings in, after its discounts and without tax.</summary>
+    public static decimal NetEach(CartLineResult line, int quantity) => quantity > 0 ? (line.Total - line.Tax) / quantity : 0;
+
+    /// <summary>
+    /// Still covered by a manager's approval given when one brought in <paramref name="approvedAt"/>. A cent of difference
+    /// is rounding (a discount shared out again when a bill is split), not a lower price.
+    /// </summary>
+    public static bool IsStillApproved(decimal netEach, decimal? approvedAt) => approvedAt is { } approved && netEach >= approved - 0.01m;
+
     /// <summary>True when the line, after its discounts and without tax, brings in less than it cost.</summary>
     public static bool IsBelowCost(CartLineResult line, int quantity, decimal unitCost) =>
         line.Total - line.Tax < Money.Round(unitCost * quantity);
+
+    /// <summary>
+    /// The manager already agreed to this price by setting up the happy hour or combo it comes from: nobody is asked, even
+    /// below cost, as long as the cashier took nothing more off it.
+    /// </summary>
+    public static bool IsSetPrice(bool isDeal, decimal menuPrice, decimal charged, CartLineResult line) =>
+        isDeal && charged >= menuPrice && line.Discount == 0;
 }

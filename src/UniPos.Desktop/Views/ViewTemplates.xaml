@@ -7,6 +7,7 @@
 
     <!-- Pages -->
     <DataTemplate DataType="{x:Type vm:SalesViewModel}"><v:SalesView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:TablesViewModel}"><v:TablesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ReturnsViewModel}"><v:ReturnsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:DeliveriesViewModel}"><v:DeliveriesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:KitchenViewModel}"><v:KitchenView /></DataTemplate>
@@ -14,10 +15,14 @@
     <DataTemplate DataType="{x:Type vm:CustomersViewModel}"><v:CustomersView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ProductsViewModel}"><v:ProductsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:InventoryViewModel}"><v:InventoryView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:IngredientsViewModel}"><v:IngredientsView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:RecipesViewModel}"><v:RecipesView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:WasteViewModel}"><v:WasteView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:PurchaseOrdersViewModel}"><v:PurchaseOrdersView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SuppliersViewModel}"><v:SuppliersView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:CategoriesViewModel}"><v:CategoriesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ModifierGroupsViewModel}"><v:ModifierGroupsView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:TimeRulesViewModel}"><v:TimeRulesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ShiftViewModel}"><v:ShiftView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ReportsViewModel}"><v:ReportsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:UsersViewModel}"><v:UsersView /></DataTemplate>
@@ -32,6 +37,11 @@
     <DataTemplate DataType="{x:Type dlg:CustomerEditorViewModel}"><vd:CustomerEditorView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:CustomerPickerViewModel}"><vd:CustomerPickerView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:HeldSalesViewModel}"><vd:HeldSalesView /></DataTemplate>
+    <DataTemplate DataType="{x:Type dlg:OpenOrdersViewModel}"><vd:OpenOrdersView /></DataTemplate>
+    <DataTemplate DataType="{x:Type dlg:SwitchUserViewModel}"><vd:SwitchUserView /></DataTemplate>
+    <DataTemplate DataType="{x:Type dlg:PickUserViewModel}"><vd:PickUserView /></DataTemplate>
+    <DataTemplate DataType="{x:Type dlg:OwnPinViewModel}"><vd:OwnPinView /></DataTemplate>
+    <DataTemplate DataType="{x:Type dlg:SplitBillViewModel}"><vd:SplitBillView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:DiscountViewModel}"><vd:DiscountView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:PaymentViewModel}"><vd:PaymentView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:ExchangeRateViewModel}"><vd:ExchangeRateView /></DataTemplate>
@@ -43,8 +53,13 @@
     <DataTemplate DataType="{x:Type dlg:SettleDeliveriesViewModel}"><vd:SettleDeliveriesView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:DeliveryPartnersViewModel}"><vd:DeliveryPartnersView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:ModifierPickerViewModel}"><vd:ModifierPickerView /></DataTemplate>
+    <DataTemplate DataType="{x:Type dlg:ComboPickerViewModel}"><vd:ComboPickerView /></DataTemplate>
+    <DataTemplate DataType="{x:Type dlg:PickTableViewModel}"><vd:PickTableView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:ProductEditorViewModel}"><vd:ProductEditorView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:StockAdjustViewModel}"><vd:StockAdjustView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:IngredientEditorViewModel}"><vd:IngredientEditorView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:IngredientAdjustViewModel}"><vd:IngredientAdjustView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:WasteEditorViewModel}"><vd:WasteEditorView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:PurchaseOrderEditorViewModel}"><vd:PurchaseOrderEditorView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ReceivePurchaseOrderViewModel}"><vd:ReceivePurchaseOrderView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:UserEditorViewModel}"><vd:UserEditorView /></DataTemplate>

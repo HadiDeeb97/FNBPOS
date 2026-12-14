@@ -20,6 +20,11 @@
                    Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
         <TextBlock Text="{l:T Users.PasswordRequired}" Style="{StaticResource FieldLabel}" Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}" />
         <PasswordBox x:Name="PasswordBox" PasswordChanged="OnPasswordChanged" />
+        <TextBlock Text="{l:T Users.Pin}" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
+        <TextBlock Text="{Binding PinHint}" Style="{StaticResource HintText}" Margin="0,0,0,5" />
+        <PasswordBox x:Name="PinBox" PasswordChanged="OnPinChanged" MaxLength="8" />
+        <CheckBox Content="{l:T Users.RemovePin}" IsChecked="{Binding RemovePin}" Margin="0,8,0,0"
+                  Visibility="{Binding HasPin, Converter={StaticResource BoolToVis}}" />
         <CheckBox Content="{l:T Users.MustChange}" IsChecked="{Binding MustChangePassword}" Margin="0,14,0,0" />
         <CheckBox Content="{l:T Common.Active}" IsChecked="{Binding IsActive}" />
         <StackPanel Style="{StaticResource DialogFooter}">

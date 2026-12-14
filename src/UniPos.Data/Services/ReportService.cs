@@ -12,6 +12,9 @@ public sealed record NamedAmount(string Name, int Quantity, decimal Amount, int 
 
     public decimal Profit => Amount - Cost;
     public decimal MarginPercent => Amount == 0 ? 0 : Math.Round(Profit / Amount * 100m, 1);
+
+    /// <summary>The average of the <see cref="Count"/> sales.</summary>
+    public decimal Average => Count == 0 ? 0 : Money.Round(Amount / Count);
 }
 
 public sealed record DailySales(DateTime Date, int Transactions, decimal Total);
@@ -37,7 +40,10 @@ public sealed record ShiftCloseRow(
 
 internal sealed record StockLevel(int Id, string Product, string Sku, int Stock, int ReorderLevel, decimal Cost);
 
-public sealed record StockAlertRow(string Product, string Sku, int Stock, int ReorderLevel, decimal CostValue, DateTime? LastSold);
+public sealed record StockAlertRow(string Product, string Sku, int Stock, int ReorderLevel, decimal CostValue, DateTime? LastSold)
+{
+    public int Id { get; init; }
+}
 
 /// <summary>Counted items to reorder, and stock that didn't sell in the period.</summary>
 public sealed record StockAlerts(IReadOnlyList<StockAlertRow> LowStock, IReadOnlyList<StockAlertRow> SlowMovers);
@@ -83,8 +89,34 @@ public sealed record SalesReport
 
     /// <summary>Delivery charges collected on online orders (part of <see cref="TotalSales"/>).</summary>
     public decimal DeliveryFees { get; init; }
+
+    /// <summary>Service charge on eat-in orders (part of <see cref="TotalSales"/>).</summary>
+    public decimal ServiceCharges { get; init; }
+
+    /// <summary>Tips on card payments: the staff's, not part of <see cref="TotalSales"/>.</summary>
+    public decimal CardTips { get; init; }
     public IReadOnlyList<DailySales> ByDay { get; init; } = [];
     public IReadOnlyList<HourlySales> ByHour { get; init; } = [];
+
+    /// <summary>Eat in, takeaway, delivery (Count = sales).</summary>
+    public IReadOnlyList<NamedAmount> ByOrderType { get; init; } = [];
+    public IReadOnlyList<ServiceSales> ByTable { get; init; } = [];
+    public IReadOnlyList<ServiceSales> ByServer { get; init; } = [];
+
+    /// <summary>Items taken off open orders after they were sent (newest first, the last 500), and who took off how much.</summary>
+    public IReadOnlyList<RemovedItem> Removed { get; init; } = [];
+    public IReadOnlyList<NamedAmount> RemovedByUser { get; init; } = [];
+    public decimal RemovedTotal => RemovedByUser.Sum(r => r.Amount);
+    public int RemovedItems => RemovedByUser.Sum(r => r.Quantity);
+    public int CancelledOrders { get; init; }
+    public IReadOnlyList<VoidedSale> VoidedSales { get; init; } = [];
+
+    /// <summary>What was taken off the menu prices: each happy hour, discounts, and prices typed lower at the till.</summary>
+    public IReadOnlyList<NamedAmount> Reductions { get; init; } = [];
+
+    /// <summary>What was picked in each combo.</summary>
+    public IReadOnlyList<ComboPicked> ComboPicks { get; init; } = [];
+    public FoodCost FoodCost { get; init; } = new();
     public IReadOnlyList<NamedAmount> TopCustomers { get; init; } = [];
 
     // Returns
@@ -121,7 +153,7 @@ public sealed record InventoryValuation(
     int OutOfStockCount,
     IReadOnlyList<NamedAmount> ByCategoryCost);
 
-public class ReportService(IDbContextFactory<PosDbContext> factory)
+public partial class ReportService(IDbContextFactory<PosDbContext> factory)
 {
     public async Task<SalesReport> GetSalesReportAsync(DateTime from, DateTime to, CancellationToken ct = default)
     {
@@ -178,7 +210,7 @@ public class ReportService(IDbContextFactory<PosDbContext> factory)
             .Select(g => new
             {
                 Count = g.Count(), Total = g.Sum(s => s.Total), Tax = g.Sum(s => s.TaxTotal), Gross = g.Sum(s => s.Subtotal),
-                Discounts = g.Sum(s => s.DiscountTotal), Fees = g.Sum(s => s.DeliveryFee),
+                Discounts = g.Sum(s => s.DiscountTotal), Fees = g.Sum(s => s.DeliveryFee), Service = g.Sum(s => s.ServiceCharge),
             })
             .FirstOrDefaultAsync(ct);
         var voided = await periodSales.CountAsync(s => s.Status != SaleStatus.Completed, ct);
@@ -230,7 +262,7 @@ public class ReportService(IDbContextFactory<PosDbContext> factory)
         var payments = await db.Payments.AsNoTracking()
             .Where(p => p.Sale!.CreatedAt >= from && p.Sale.CreatedAt < to && p.Sale.Status == SaleStatus.Completed)
             .GroupBy(p => p.Method)
-            .Select(g => new { Method = g.Key, Amount = g.Sum(p => p.Amount), Count = g.Count() })
+            .Select(g => new { Method = g.Key, Amount = g.Sum(p => p.Amount), Tips = g.Sum(p => p.Tip), Count = g.Count() })
             .ToListAsync(ct);
 
         var returns = await db.Returns.AsNoTracking()
@@ -260,13 +292,16 @@ public class ReportService(IDbContextFactory<PosDbContext> factory)
             .ToList();
 
         // Options picked on the period's sales (returns aside: an option comes back with its item, not on its own).
-        var options = await db.SaleLineModifiers.AsNoTracking()
-            .Where(m => m.SaleLine!.Sale!.CreatedAt >= from && m.SaleLine.Sale.CreatedAt < to && m.SaleLine.Sale.Status == SaleStatus.Completed)
+        // From the lines to their options: the other way round, SQL Server would read the period again for every option.
+        var options = await periodLines
+            .SelectMany(l => l.Modifiers, (l, m) => new { m.GroupName, m.Name, m.Price, l.Quantity })
             .GroupBy(m => new { m.GroupName, m.Name })
-            .Select(g => new { g.Key.GroupName, g.Key.Name, Quantity = g.Sum(m => m.SaleLine!.Quantity), Amount = g.Sum(m => m.Price * m.SaleLine!.Quantity) })
+            .Select(g => new { g.Key.GroupName, g.Key.Name, Quantity = g.Sum(m => m.Quantity), Amount = g.Sum(m => m.Price * m.Quantity) })
             .ToListAsync(ct);
 
         var extra = await DetailsAsync(db, from, to, ct);
+        var dining = await DiningAsync(db, from, to, ct);
+        var foodCost = await FoodCostAsync(db, from, to, items.Sum(i => i.Net), items.Sum(i => i.Cost), ct);
         var totalSales = totals?.Total ?? 0m;
         var tax = totals?.Tax ?? 0m;
         var refunds = returns.Sum(r => r.TotalRefund);
@@ -317,6 +352,8 @@ public class ReportService(IDbContextFactory<PosDbContext> factory)
                 .OrderByDescending(x => x.Amount)),
 
             DeliveryFees = totals?.Fees ?? 0m,
+            ServiceCharges = totals?.Service ?? 0m,
+            CardTips = payments.Sum(p => p.Tips),
 
             ByChannel = WithShares(byChannel
                 .Select(x => new NamedAmount(Loc.EnumText(x.Key), channelItems.GetValueOrDefault(x.Key), x.Total, x.Count))
@@ -339,6 +376,17 @@ public class ReportService(IDbContextFactory<PosDbContext> factory)
             Settlements = extra.Settlements,
             CashMovements = extra.CashMovements,
             ShiftCloses = extra.ShiftCloses,
+
+            ByOrderType = dining.ByOrderType,
+            ByTable = dining.ByTable,
+            ByServer = dining.ByServer,
+            Removed = dining.Removed,
+            RemovedByUser = dining.RemovedByUser,
+            CancelledOrders = dining.CancelledOrders,
+            VoidedSales = dining.VoidedSales,
+            Reductions = dining.Reductions,
+            ComboPicks = dining.Combos,
+            FoodCost = foodCost,
         };
     }
 
@@ -402,16 +450,27 @@ public class ReportService(IDbContextFactory<PosDbContext> factory)
             .GroupBy(l => l.ProductId)
             .Select(g => new { Id = g.Key, Last = g.Max(l => l.Sale!.CreatedAt) })
             .ToDictionaryAsync(x => x.Id, x => x.Last, ct);
+        // A drink that only goes out in combos sells too.
+        foreach (var inCombo in await db.SaleLines.AsNoTracking()
+                     .Where(l => l.Sale!.Status == SaleStatus.Completed)
+                     .SelectMany(l => l.Parts, (l, p) => new { p.ProductId, l.Sale!.CreatedAt })
+                     .GroupBy(x => x.ProductId)
+                     .Select(g => new { Id = g.Key, Last = g.Max(x => x.CreatedAt) })
+                     .ToListAsync(ct))
+            if (!lastSold.TryGetValue(inCombo.Id, out var known) || known < inCombo.Last) lastSold[inCombo.Id] = inCombo.Last;
 
         StockAlertRow Row(StockLevel v) => new(
             v.Product, v.Sku, v.Stock, v.ReorderLevel,
-            v.Stock > 0 ? v.Stock * v.Cost : 0m, lastSold.TryGetValue(v.Id, out var last) ? last : null);
+            v.Stock > 0 ? v.Stock * v.Cost : 0m, lastSold.TryGetValue(v.Id, out var last) ? last : null) { Id = v.Id };
 
         // Sold at any time inside the dates (not just "last sold" inside them: an item sold in the period and again
         // since would otherwise look unsold for a past period).
         var soldInPeriod = (await db.SaleLines.AsNoTracking()
             .Where(l => l.Sale!.Status == SaleStatus.Completed && l.Sale.CreatedAt >= from && l.Sale.CreatedAt < to)
             .Select(l => l.ProductId).Distinct().ToListAsync(ct)).ToHashSet();
+        soldInPeriod.UnionWith(await db.SaleLineParts.AsNoTracking()
+            .Where(p => p.SaleLine!.Sale!.Status == SaleStatus.Completed && p.SaleLine.Sale.CreatedAt >= from && p.SaleLine.Sale.CreatedAt < to)
+            .Select(p => p.ProductId).Distinct().ToListAsync(ct));
         bool SoldInPeriod(StockLevel v) => soldInPeriod.Contains(v.Id);
 
         var low = items.Where(v => v.Stock <= v.ReorderLevel)
@@ -444,6 +503,21 @@ public class ReportService(IDbContextFactory<PosDbContext> factory)
                 .GroupBy(v => v.Category?.Name ?? Loc.T("Reports.Uncategorised"))
                 .Select(g => new NamedAmount(g.Key, g.Sum(v => v.StockQuantity), g.Sum(v => v.StockQuantity * v.Cost)))
                 .OrderByDescending(x => x.Amount).ToList());
+    }
+
+    /// <summary>How many of each item were sold since a date (returns taken off), on their own and in combos.</summary>
+    internal static async Task<Dictionary<int, int>> SoldSinceAsync(PosDbContext db, DateTime since, CancellationToken ct)
+    {
+        var lines = db.SaleLines.AsNoTracking().Where(l => l.Sale!.Status == SaleStatus.Completed && l.Sale.CreatedAt >= since);
+        var sold = await lines.GroupBy(l => l.ProductId)
+            .Select(g => new { Id = g.Key, Quantity = g.Sum(l => l.Quantity - l.ReturnedQuantity) })
+            .ToDictionaryAsync(x => x.Id, x => x.Quantity, ct);
+        foreach (var part in await lines.SelectMany(l => l.Parts, (l, p) => new { p.ProductId, Quantity = l.Quantity - l.ReturnedQuantity })
+                     .GroupBy(x => x.ProductId)
+                     .Select(g => new { Id = g.Key, Quantity = g.Sum(x => x.Quantity) })
+                     .ToListAsync(ct))
+            sold[part.Id] = sold.GetValueOrDefault(part.Id) + part.Quantity;
+        return sold;
     }
 
     /// <summary>Adds each row's share of the table's total amount.</summary>

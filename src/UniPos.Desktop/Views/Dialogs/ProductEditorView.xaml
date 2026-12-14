@@ -36,9 +36,19 @@
                     <TextBlock Text="{l:T ProductEditor.CategoryRequired}" Style="{StaticResource FieldLabel}" />
                     <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" DisplayMemberPath="Name" />
 
-                    <TextBlock Text="{l:T Menu.Station}" Style="{StaticResource FieldLabel}" />
-                    <ComboBox ItemsSource="{Binding Stations}" SelectedItem="{Binding SelectedStation}" DisplayMemberPath="Name" />
-                    <TextBlock Text="{l:T Menu.StationHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                    <!-- Several items at one price: what can be picked is on the right -->
+                    <StackPanel Margin="0,14,0,0" Visibility="{Binding ShowComboChoice, Converter={StaticResource BoolToVis}}">
+                        <CheckBox IsChecked="{Binding IsCombo}">
+                            <TextBlock Text="{l:T Combos.IsCombo}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </CheckBox>
+                        <TextBlock Text="{l:T Combos.IsComboHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="24,2,0,0" />
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding IsCombo, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                        <TextBlock Text="{l:T Menu.Station}" Style="{StaticResource FieldLabel}" />
+                        <ComboBox ItemsSource="{Binding Stations}" SelectedItem="{Binding SelectedStation}" DisplayMemberPath="Name" />
+                        <TextBlock Text="{l:T Menu.StationHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                    </StackPanel>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -50,12 +60,29 @@
                             <TextBlock Text="{l:T Menu.Price}" Style="{StaticResource FieldLabel}" />
                             <TextBox Text="{Binding Price, StringFormat=0.00}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="2">
+                        <StackPanel Grid.Column="2" Visibility="{Binding IsCombo, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                             <TextBlock Text="{l:T Menu.Cost}" Style="{StaticResource FieldLabel}" />
-                            <TextBox Text="{Binding Cost, StringFormat=0.00}" />
+                            <TextBox Text="{Binding Cost, StringFormat=0.00}" IsReadOnly="{Binding CostFromRecipe}" />
                         </StackPanel>
                     </Grid>
+                    <TextBlock Text="{l:T Recipes.CostFromRecipe}" Style="{StaticResource HintText}" TextWrapping="Wrap"
+                               Visibility="{Binding CostFromRecipe, Converter={StaticResource BoolToVis}}" />
                     <TextBlock Text="{Binding MarginText}" Style="{StaticResource HintText}" />
+
+                    <!-- Another price for takeaway or delivery -->
+                    <StackPanel Visibility="{Binding ShowTypePrices, Converter={StaticResource BoolToVis}}">
+                        <UniformGrid Rows="1">
+                            <StackPanel Margin="0,0,10,0" Visibility="{Binding ShowTakeawayPrice, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{l:T Menu.TakeawayPrice}" Style="{StaticResource FieldLabel}" />
+                                <TextBox Text="{Binding TakeawayPrice, StringFormat=0.00, TargetNullValue=''}" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding ShowDeliveryPrice, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{l:T Menu.DeliveryPrice}" Style="{StaticResource FieldLabel}" />
+                                <TextBox Text="{Binding DeliveryPrice, StringFormat=0.00, TargetNullValue=''}" />
+                            </StackPanel>
+                        </UniformGrid>
+                        <TextBlock Text="{l:T Menu.TypePricesHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                    </StackPanel>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -83,8 +110,12 @@
                     <CheckBox IsChecked="{Binding IsActive}" Margin="0,8,0,0">
                         <TextBlock Text="{l:T Menu.OnTheMenu}" TextWrapping="Wrap" />
                     </CheckBox>
+                    <CheckBox IsChecked="{Binding AgeRestricted}" Margin="0,8,0,0" Visibility="{Binding ShowAgeCheck, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{l:T Age.ItemRestricted}" TextWrapping="Wrap" />
+                    </CheckBox>
 
                     <!-- Stock: packaged goods only -->
+                    <StackPanel Visibility="{Binding IsCombo, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                     <CheckBox IsChecked="{Binding TrackStock}" Margin="0,16,0,0">
                         <TextBlock Text="{l:T Menu.TrackStock}" FontWeight="SemiBold" TextWrapping="Wrap" />
                     </CheckBox>
@@ -112,13 +143,63 @@
                         <TextBlock Text="{l:T Common.Supplier}" Style="{StaticResource FieldLabel}" />
                         <ComboBox ItemsSource="{Binding Suppliers}" SelectedItem="{Binding SelectedSupplier}" DisplayMemberPath="Name" />
                     </StackPanel>
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
 
             <GridSplitter Grid.Column="1" Style="{StaticResource ColumnSplitter}" />
 
+            <!-- What goes in a combo: its parts, and the items that can be picked for each -->
+            <DockPanel Grid.Column="2" Margin="8,0,0,0" Visibility="{Binding IsCombo, Converter={StaticResource BoolToVis}}">
+                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="{l:T Combos.AddPart}" Style="{StaticResource LinkButton}" Command="{Binding AddPartCommand}" Margin="0" />
+                        <TextBlock Text="{l:T Combos.PartsTitle}" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <TextBlock Text="{l:T Combos.PartsHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding Parts}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,8,10">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                                                <Button Style="{StaticResource IconButton}" Content="&#xE70E;" Width="30" Height="30" ToolTip="{l:T Menu.MoveUp}"
+                                                        Command="{Binding DataContext.MovePartUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                                <Button Style="{StaticResource IconButton}" Content="&#xE711;" Width="30" Height="30" ToolTip="{l:T Common.Remove}"
+                                                        Command="{Binding DataContext.RemovePartCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Combos.PartNameHint}" FontWeight="SemiBold" MaxLength="100" />
+                                        </DockPanel>
+                                        <ItemsControl ItemsSource="{Binding Choices}" Focusable="False" Margin="0,8,0,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,0,0,4">
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" Width="30" Height="30" ToolTip="{l:T Common.Remove}"
+                                                                Command="{Binding DataContext.RemoveChoiceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                                        <TextBox DockPanel.Dock="Right" Text="{Binding ExtraPrice, StringFormat=0.00}" Width="80" HorizontalContentAlignment="Right" Margin="6,0,4,0" ToolTip="{l:T Modifiers.ExtraPrice}" />
+                                                        <TextBlock DockPanel.Dock="Right" Text="+" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <DockPanel Margin="0,4,0,0">
+                                            <Button DockPanel.Dock="Right" Content="{l:T TimeRules.AddItem}" Command="{Binding AddChoiceCommand}" Margin="8,0,0,0" />
+                                            <ComboBox infra:SmartCombo.IsEnabled="True" ItemsSource="{Binding Menu}" SelectedItem="{Binding ItemToAdd}" DisplayMemberPath="Name" Tag="{l:T TimeRules.FindItem}" />
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+
             <!-- The questions asked when it is ordered -->
-            <DockPanel Grid.Column="2" Margin="8,0,0,0">
+            <DockPanel Grid.Column="2" Margin="8,0,0,0" Visibility="{Binding IsCombo, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                 <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                     <TextBlock Text="{l:T Menu.OptionsTitle}" Style="{StaticResource SectionTitle}" Margin="0" />
                     <TextBlock Text="{l:T Menu.OptionsHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" />

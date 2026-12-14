@@ -12,6 +12,7 @@
             <conv:LbpConverter x:Key="Lbp" />
             <conv:AllEqualConverter x:Key="AllEqual" />
             <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
+            <conv:AllTrueToVisibilityConverter x:Key="AllTrueToVis" />
             <conv:InverseBoolConverter x:Key="Not" />
             <conv:HasValueToVisibilityConverter x:Key="HasValueToVis" />
             <conv:EqualsConverter x:Key="Equals" />

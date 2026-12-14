@@ -30,6 +30,9 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     private readonly PrintService _print;
     private readonly INavigationService _navigation;
     private readonly KitchenPrinter _kitchenPrinter;
+    private readonly OrderService _orders;
+    private readonly TimeRuleService _timeRules;
+    private readonly FloorPlanService _floor;
 
     private int? _approvedByUserId;
     private decimal _approvedDiscountPercent;
@@ -39,9 +42,13 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     public SalesViewModel(
         IDialogService dialogs, ProductService products, SalesService sales, CustomerService customers,
         SettingsService settings, UserService users, CategoryService categories, Session session, PrintService print,
-        INavigationService navigation, DeliveryService deliveries, ShiftService shifts, KitchenPrinter kitchenPrinter)
+        INavigationService navigation, DeliveryService deliveries, ShiftService shifts, KitchenPrinter kitchenPrinter,
+        OrderService orders, TimeRuleService timeRules, FloorPlanService floor)
         : base(dialogs)
     {
+        _timeRules = timeRules;
+        _floor = floor;
+        _orders = orders;
         _kitchenPrinter = kitchenPrinter;
         _deliveries = deliveries;
         _shifts = shifts;
@@ -59,13 +66,28 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         settings.SettingsChanged += (_, _) => Recalculate();
         session.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(Session.CurrentUser)) ResetSale();
+            if (e.PropertyName == nameof(Session.CurrentUser))
+            {
+                ResetSale();
+                OnPropertyChanged(nameof(CanTakePayments));
+                OnPropertyChanged(nameof(ShowNoShift));
+                OnPropertyChanged(nameof(HasCashDrawer));
+                OnPropertyChanged(nameof(ShowOrderSource));
+            }
+            else if (e.PropertyName == nameof(Session.HasOpenShift)) OnPropertyChanged(nameof(ShowNoShift));
             else if (e.PropertyName == nameof(Session.Features))
             {
                 OnPropertyChanged(nameof(ShowOrderSource));
                 OnPropertyChanged(nameof(ShowTakeaway));
                 OnPropertyChanged(nameof(ShowCallName));
                 OnPropertyChanged(nameof(ShowOrderDetails));
+                OnPropertyChanged(nameof(ShowOpenOrders));
+                OnPropertyChanged(nameof(ShowCourses));
+                OnPropertyChanged(nameof(ShowSeat));
+                OnPricingChanged(); // the service charge, happy hours or order type prices may have been switched on or off
+                _ = LoadBrowseProductsAsync(); // and combos
+                _ = RefreshPricesAsync();
+                _ = RefreshOpenOrdersAsync();
             }
         };
     }
@@ -95,10 +117,10 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     public partial string SearchText { get; set; } = "";
 
     [ObservableProperty]
-    public partial List<Product> SearchResults { get; set; } = [];
+    public partial List<ProductRow> SearchResults { get; set; } = [];
 
     [ObservableProperty]
-    public partial Product? SelectedResult { get; set; }
+    public partial ProductRow? SelectedResult { get; set; }
 
     [ObservableProperty]
     public partial bool IsSearchOpen { get; set; }
@@ -147,6 +169,8 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
 
         FocusSearchRequested?.Invoke(this, EventArgs.Empty);
         var held = RefreshHeldCountAsync(); // alongside the product list
+        _ = RefreshOpenOrdersAsync();
+        _ = RefreshPricesAsync();
         // The register keeps its state between visits: show the product list at once and refresh it in the background.
         if (BrowseCategories.Count == 0) await LoadCategoriesAsync();
         else _ = LoadCategoriesAsync();
@@ -208,7 +232,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         {
             await _browse.RunNowAsync(
                 ct => _products.SearchAsync(null, categoryId, includeInactive: false, ct, max: MaxTiles + 50),
-                found => BrowseProducts = found.Take(MaxTiles).Select(p => new ProductRow(p)).ToList());
+                found => BrowseProducts = ToRows(found).Take(MaxTiles).ToList());
         }
         catch (Exception ex)
         {
@@ -281,8 +305,9 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         }
     }
 
-    private void ShowResults(string text, List<Product> results)
+    private void ShowResults(string text, List<Product> products)
     {
+        var results = ToRows(products);
         SearchResults = results;
         SelectedResult = results.FirstOrDefault();
         SearchMessage = results.Count == 0 ? Loc.T("Register.NoMatch", text) : null;
@@ -297,10 +322,10 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     }
 
     [RelayCommand]
-    private void AddResult(Product? product)
+    private void AddResult(ProductRow? row)
     {
-        product ??= SelectedResult;
-        if (product is not null) AddProduct(product);
+        row ??= SelectedResult;
+        if (row is not null) AddProduct(row.Product);
     }
 
     [RelayCommand]
@@ -312,38 +337,34 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     }
 
     /// <summary>
-    /// Adds an item: one with options asks for them first (size, fillings...); "Cancel" adds nothing. A sold-out item is
-    /// refused.
+    /// Adds an item: one with options asks for them first (size, fillings...), a combo asks what goes in it; "Cancel" adds
+    /// nothing. One that is sold out or not served now is refused, and one for adults asks the customer's age.
     /// </summary>
     private void AddProduct(Product product)
     {
         if (IsBusy) return; // the sale is being saved: anything added now would be cleared with it
-        if (product.SoldOut)
+        RepriceCart(); // everything on the register is priced at the same moment
+        if (WhyNotNow(product) is { } reason)
         {
-            Dialogs.Warning(Loc.T("Err.ItemSoldOut", product.Name));
+            Dialogs.Warning(reason);
             return;
         }
-        IReadOnlyList<Modifier> options = [];
-        if (ModifierRules.ActiveGroups(product).Any())
+        if (!AskOptions(product, out var options, out var parts) || !EnsureAge(AgeRules.IsRestricted(product, parts)))
         {
-            var picker = new ModifierPickerViewModel(Dialogs, product);
-            if (!Dialogs.ShowDialog(picker))
-            {
-                FocusSearchRequested?.Invoke(this, EventArgs.Empty);
-                return;
-            }
-            options = picker.Picked;
+            FocusSearchRequested?.Invoke(this, EventArgs.Empty);
+            return;
         }
-        AddItem(product, options);
+        AddItem(product, options, parts);
     }
 
-    private void AddItem(Product product, IReadOnlyList<Modifier> options)
+    private void AddItem(Product product, IReadOnlyList<Modifier> options, IReadOnlyList<PickedPart> parts)
     {
         // A line with a discount or a typed price stays as it is: the same item added again goes on its own line.
         var ids = options.Select(o => o.Id).ToList();
-        var existing = Items.FirstOrDefault(i => i.IsSame(product.Id, ids) && i.DiscountType == DiscountType.None && !i.PriceChanged);
+        var existing = Items.FirstOrDefault(i => i.IsSame(product.Id, ids, parts) && i.DiscountType == DiscountType.None && !i.PriceChanged);
         var newQty = (existing?.Quantity ?? 0) + 1;
-        if (!CheckStock(product.Id, product.TrackStock, product.StockQuantity, newQty, existing, product.Name)) return;
+        var item = existing ?? NewItem(product, options, parts);
+        if (!CheckStock(item, newQty)) return;
 
         if (existing is not null)
         {
@@ -352,7 +373,6 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         }
         else
         {
-            var item = NewItem(product, options);
             Items.Add(item);
             SelectedItem = item;
         }
@@ -363,16 +383,23 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     }
 
     /// <summary>
-    /// <paramref name="wanted"/> is the quantity for <paramref name="line"/> (null: a new line); the same item on other
-    /// lines (e.g. one with a discount) counts too, since they all come out of the same stock.
+    /// Whether there is enough for <paramref name="quantity"/> of <paramref name="line"/> (on the register, or about to be);
+    /// the same item on other lines and in combos counts too, since they all come out of the same stock.
     /// </summary>
-    private bool CheckStock(int productId, bool trackStock, int onHand, int wanted, CartItemViewModel? line, string name)
+    private bool CheckStock(CartItemViewModel line, int quantity)
     {
-        if (!trackStock) return true; // made to order: no stock to run out of
-        wanted += Items.Where(i => i.ProductId == productId && !ReferenceEquals(i, line)).Sum(i => i.Quantity);
-        if (wanted <= onHand || _settings.Current.AllowNegativeStock) return true;
-        Dialogs.Warning(onHand <= 0 ? Loc.T("Register.OutOfStock", name) : Loc.T("Register.OnlyInStock", onHand, name));
-        return false;
+        if (_settings.Current.AllowNegativeStock) return true;
+        // What is made to order has no stock to run out of.
+        foreach (var product in line.Contents.Where(p => p.TrackStock).DistinctBy(p => p.Id))
+        {
+            int In(CartItemViewModel i) => i.ContentIds.Count(id => id == product.Id);
+            var wanted = In(line) * quantity + Items.Where(i => !ReferenceEquals(i, line)).Sum(i => In(i) * i.Quantity);
+            var onHand = product.StockQuantity;
+            if (wanted <= onHand) continue;
+            Dialogs.Warning(onHand <= 0 ? Loc.T("Register.OutOfStock", product.Name) : Loc.T("Register.OnlyInStock", onHand, product.Name));
+            return false;
+        }
+        return true;
     }
 
     // ---- Cart editing -----------------------------------------------------------------------
@@ -381,7 +408,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     private void Increase(CartItemViewModel? item)
     {
         item ??= SelectedItem;
-        if (IsBusy || item is null || !CheckStock(item.ProductId, item.TrackStock, item.StockOnHand, item.Quantity + 1, item, item.ProductName)) return;
+        if (IsBusy || item is null || IsLocked(item) || !CheckStock(item, item.Quantity + 1)) return;
         item.Quantity++;
     }
 
@@ -390,7 +417,8 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     {
         item ??= SelectedItem;
         if (IsBusy || item is null) return;
-        if (item.Quantity > 1) item.Quantity--;
+        if (item.IsSent) _ = RemoveSentItemAsync(item);
+        else if (item.Quantity > 1) item.Quantity--;
         else Items.Remove(item);
     }
 
@@ -399,6 +427,11 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     {
         item ??= SelectedItem;
         if (IsBusy || item is null) return;
+        if (item.IsSent)
+        {
+            _ = RemoveSentItemAsync(item);
+            return;
+        }
         var index = Items.IndexOf(item);
         Items.Remove(item);
         SelectedItem = Items.Count == 0 ? null : Items[Math.Min(index, Items.Count - 1)];
@@ -408,7 +441,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void SetQuantity()
     {
-        if (IsBusy || SelectedItem is not { } item) return;
+        if (IsBusy || SelectedItem is not { } item || IsLocked(item)) return;
         var qty = Dialogs.PromptInt(Loc.T("Common.Qty"), Loc.T("Register.QuantityFor", item.ProductName, item.Options), item.Quantity);
         if (qty is null) return;
         if (qty <= 0)
@@ -416,7 +449,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
             Items.Remove(item);
             return;
         }
-        if (CheckStock(item.ProductId, item.TrackStock, item.StockOnHand, qty.Value, item, item.ProductName)) item.Quantity = qty.Value;
+        if (CheckStock(item, qty.Value)) item.Quantity = qty.Value;
     }
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
@@ -457,6 +490,13 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
 
     private bool HasSelection() => SelectedItem is not null;
 
+    /// <summary>An item the kitchen already has keeps its quantity and note; the cashier is told what to do instead.</summary>
+    private bool IsLocked(CartItemViewModel item)
+    {
+        if (item.IsSent) Dialogs.Toast(Loc.T("Orders.SentItemLocked"), ToastKind.Info);
+        return item.IsSent;
+    }
+
     /// <summary>The X on a row passes that row; the toolbar button passes nothing and removes the selected one.</summary>
     private bool CanRemoveItem(CartItemViewModel? item) => item is not null || SelectedItem is not null;
 
@@ -471,7 +511,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
 
         var limit = _settings.Current.MaxCashierDiscountPercent;
         var worst = PriceRules.ReductionPercent(Items.Select(i => (i.ShelfPrice, i.Quantity)).ToList(), Totals);
-        var overLimit = worst > limit && !(_approvedByUserId is not null && worst <= _approvedDiscountPercent);
+        var overLimit = worst > Math.Max(limit, _approvedDiscountPercent);
         var belowCost = Items.Where(i => i.NeedsBelowCostApproval).ToList();
         if (!overLimit && belowCost.Count == 0) return true;
 
@@ -488,8 +528,8 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         return true;
     }
 
-    private CartItemViewModel NewItem(Product product, IReadOnlyList<Modifier> options, int quantity = 1) =>
-        new(product, options, quantity) { ShowCost = Session.Can(Permission.OverrideDiscountLimit) };
+    private CartItemViewModel NewItem(Product product, IReadOnlyList<Modifier> options, IReadOnlyList<PickedPart> parts, int quantity = 1) =>
+        new(product, options, parts, Pricing, quantity) { ShowCost = Session.Can(Permission.OverrideDiscountLimit) };
 
     /// <summary>The cashier typed a price in a cart line's price box (Enter, Tab or clicking away).</summary>
     private void OnPriceTyped(object? sender, string text)
@@ -552,14 +592,20 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     private Task HoldAsync() => RunAsync(async () =>
     {
         if (!HasItems) return;
+        if (ShowOrderBanner)
+        {
+            Dialogs.Warning(Loc.T("Orders.HoldNotNeeded"));
+            return;
+        }
         var label = Dialogs.Prompt(Loc.T("Register.Hold"), Loc.T("Register.HoldPrompt"),
             Customer?.FullName ?? Loc.T("Register.HoldDefault", DateTime.Now));
         if (label is null) return;
 
         var cart = new HeldCart(
-            Items.Select(i => new HeldCartLine(i.ProductId, i.Quantity, i.DiscountType, i.DiscountValue, i.PriceChanged ? i.UnitPrice : null, i.OptionIds, i.Note)).ToList(),
+            Items.Select(i => new HeldCartLine(i.ProductId, i.Quantity, i.DiscountType, i.DiscountValue, i.PriceChanged ? i.UnitPrice : null, i.OptionIds, i.Note, i.Course,
+                i.IsCombo ? i.ComboPicks : null)).ToList(),
             CartDiscountType, CartDiscountValue, Customer?.Id, Channel, IsOnline ? DeliveryFee : 0, OrderNotes, IsOnline ? Courier : null, IsOnline ? DeliveryReference : null,
-            IsTakeaway ? OrderType.Takeaway : OrderType.EatIn, CallName);
+            IsTakeaway ? OrderType.Takeaway : OrderType.EatIn, CallName, _serviceChargeRemovedBy);
         await _sales.HoldAsync(label, Session.User.Id, cart);
         ResetSale();
         Dialogs.Toast(Loc.T("Register.Held", label));
@@ -569,7 +615,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     [RelayCommand]
     private Task ResumeAsync() => RunAsync(async () =>
     {
-        if (HasItems && !Dialogs.Confirm(Loc.T("Register.ReplaceCart"))) return;
+        if (HasItems && !(HasOrder && !OrderChanged) && !Dialogs.Confirm(Loc.T("Register.ReplaceCart"))) return;
 
         var picker = new HeldSalesViewModel(Dialogs, _sales);
         if (!Dialogs.ShowDialog(picker) || picker.Chosen is null)
@@ -585,33 +631,47 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         await _sales.ResumeAsync(picker.Chosen.Id);
 
         ResetSale();
+        Channel = cart.Channel; // first: prices can depend on how it is served
+        IsTakeaway = cart.OrderType == OrderType.Takeaway;
+        await RefreshRulesAsync();
+        RepriceCart();
         var missing = 0;
         foreach (var line in cart.Lines)
         {
-            // Gone from the menu, sold out, or its options changed since it was held.
+            // Gone from the menu, sold out, not served now, or its options changed since it was held.
             var picked = line.Options ?? [];
-            if (!products.TryGetValue(line.ProductId, out var p) || !p.IsActive || p.SoldOut || ModifierRules.Problem(p, picked) is not null)
+            var combo = line.Combo ?? [];
+            if (!products.TryGetValue(line.ProductId, out var p) || !p.IsActive || WhyNotNow(p) is not null
+                || (p.IsCombo ? ComboRules.Problem(p, combo) : ModifierRules.Problem(p, picked)) is not null)
             {
                 missing++;
                 continue;
             }
-            var item = NewItem(p, ModifierRules.Ordered(p, picked), line.Quantity);
+            IReadOnlyList<PickedPart> parts = p.IsCombo ? ComboRules.Resolve(p, combo) : [];
+            // Asked again: whoever comes back for it may not be who it was held for.
+            if (!EnsureAge(AgeRules.IsRestricted(p, parts)))
+            {
+                missing++;
+                continue;
+            }
+            var item = NewItem(p, p.IsCombo ? [] : ModifierRules.Ordered(p, picked), parts, line.Quantity);
             item.DiscountType = line.DiscountType;
             item.DiscountValue = line.DiscountValue;
             if (line.UnitPrice is { } price) item.SetPrice(price);
             item.Note = line.Note;
+            if (line.Course is { } course) item.Course = course;
             Items.Add(item);
         }
         CartDiscountType = cart.CartDiscountType;
         CartDiscountValue = cart.CartDiscountValue;
         Customer = customer;
-        Channel = cart.Channel;
         DeliveryFee = cart.DeliveryFee;
         OrderNotes = cart.Notes;
         Courier = cart.Courier;
         DeliveryReference = cart.DeliveryReference;
-        IsTakeaway = cart.OrderType == OrderType.Takeaway;
         CallName = cart.CallName;
+        _serviceChargeRemovedBy = cart.ServiceChargeRemovedBy;
+        OnPropertyChanged(nameof(IsServiceChargeRemoved));
         SelectedItem = Items.FirstOrDefault();
         Recalculate();
         await RefreshHeldCountAsync();
@@ -620,8 +680,13 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     });
 
     [RelayCommand]
-    private void ClearCart()
+    private async Task ClearCartAsync()
     {
+        if (ShowOrderBanner)
+        {
+            await LeaveOrderAsync();
+            return;
+        }
         if (!HasItems && Customer is null) return;
         if (Dialogs.Confirm(Loc.T("Register.ClearConfirm"))) ResetSale();
     }
@@ -632,6 +697,8 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOnline), nameof(ShowOrderSource), nameof(ShowTakeaway), nameof(ShowOrderDetails), nameof(GrandTotal), nameof(TotalLbp))]
     public partial SalesChannel Channel { get; set; } = SalesChannel.InStore;
+
+    partial void OnChannelChanged(SalesChannel value) => OnPricingChanged(); // delivery prices, and no service charge
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(GrandTotal), nameof(TotalLbp))]
@@ -659,7 +726,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     /// The in store / online order bar: only where online orders are switched on, or for an online order already in
     /// the cart (resumed from hold), so it can still be finished or turned back into an in-store sale.
     /// </summary>
-    public bool ShowOrderSource => Session.Features.Delivery || IsOnline;
+    public bool ShowOrderSource => (Session.Features.Delivery && !ShowOrderBanner && CanTakePayments) || IsOnline;
 
     /// <summary>Items plus the delivery fee of an online order.</summary>
     public decimal GrandTotal => Totals.Total + (IsOnline ? DeliveryFee : 0);
@@ -718,7 +785,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     public string RateText => Loc.T("Rate.Short", _settings.Current.LbpRate.ToString("N0"));
 
     /// <summary>Shown when this PC has a cash drawer on its receipt printer (Settings → Printers).</summary>
-    public bool HasCashDrawer => LocalPreferences.Current.CashDrawer;
+    public bool HasCashDrawer => LocalPreferences.Current.CashDrawer && CanTakePayments;
 
     /// <summary>Opens the drawer without a sale (change for a customer, a float check). Counted on the Z report.</summary>
     [RelayCommand]
@@ -742,6 +809,11 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     private async Task PayAsync()
     {
         if (!HasItems) return;
+        if (!CanTakePayments)
+        {
+            Dialogs.Warning(Loc.T("Err.WaitersCantPay"));
+            return;
+        }
 
         if (!Session.HasOpenShift)
         {
@@ -757,6 +829,15 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
             return;
         }
 
+        // An open order is paid as it is saved: what was added goes to the kitchen first, and its prices are the ones it
+        // was ordered at.
+        if (ShowOrderBanner && await SavedOrderAsync() is null) return;
+        if (ActiveOrder?.Lines.FirstOrDefault(l => l.IsHeld) is { } held)
+        {
+            Dialogs.Warning(Loc.T("Err.ItemsOnHold", held.ProductName));
+            return;
+        }
+
         // The sale is priced on the server from current prices and tax: catch up with changes made at another till
         // (or in Products) since the items were scanned, so the total and change shown are what is charged.
         var repriced = 0;
@@ -764,17 +845,14 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         if (!await RunAsync(async () =>
             {
                 await _settings.GetAsync();
-                var products = (await _products.GetItemsAsync(Items.Select(i => i.ProductId))).ToDictionary(p => p.Id);
-                foreach (var item in Items)
+                await RefreshRulesAsync();
+                _pricedAt = DateTime.Now;
+                var products = (await _products.GetItemsAsync(Items.Where(i => !i.IsSent).Select(i => i.ProductId))).ToDictionary(p => p.Id);
+                foreach (var item in Items.Where(i => !i.IsSent))
                 {
-                    if (!products.TryGetValue(item.ProductId, out var p) || !p.IsActive || p.SoldOut || ModifierRules.Problem(p, item.OptionIds) is not null)
-                    {
-                        unavailable.Add(item);
-                        continue;
-                    }
-                    var options = ModifierRules.Ordered(p, item.OptionIds);
-                    if (item.Reprice(ModifierRules.Price(p, options), ModifierRules.Cost(p, options))) repriced++;
+                    if (!UpdateItem(item, products.GetValueOrDefault(item.ProductId))) unavailable.Add(item);
                 }
+                repriced = RepriceCart();
                 Recalculate();
             })) return;
         if (unavailable.Count > 0)
@@ -791,32 +869,23 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         }
         // Shelf prices or costs may have changed since the prices were typed.
         if (!EnsurePricesApproved()) return;
+        if (!EnsureAgeForCart()) return; // an item marked for adults since it was added
         // Managers sell below cost without approval, but are asked once.
         var belowCost = Items.Where(i => i.IsBelowCost).ToList();
         if (belowCost.Count > 0 && Session.Can(Permission.OverrideDiscountLimit)
             && !Dialogs.Confirm(Loc.T("Register.BelowCostConfirm", string.Join("\n", belowCost.Select(i => $"• {i.ProductName} {i.Options} ({i.BelowCostText})".Replace("  ", " "))))))
             return;
 
-        var payment = new PaymentViewModel(Dialogs, GrandTotal, Customer, _settings.Current, allowDelivery: IsOnline);
-        PaymentStarted?.Invoke(this, payment);
-        bool paid;
-        try
-        {
-            paid = Dialogs.ShowDialog(payment);
-        }
-        catch
-        {
-            PaymentEnded?.Invoke(this, EventArgs.Empty); // the customer's screen doesn't stay on "paying"
-            throw;
-        }
-        if (!paid)
-        {
-            PaymentEnded?.Invoke(this, EventArgs.Empty);
-            return;
-        }
+        var total = GrandTotal;
+        var settings = _settings.Current.Clone(); // the same rate for every part, even if it changes at another till meanwhile
+        IReadOnlyList<PaymentPart>? parts;
+        _paying = true;
+        try { parts = TakePayment(total, settings); }
+        finally { _paying = false; }
+        if (parts is null) return;
 
         Sale? sale = null;
-        var ok = await RunAsync(async () =>
+        var ok = await RunOnOrderAsync(async () =>
         {
             sale = await _sales.CompleteSaleAsync(new CheckoutRequest
             {
@@ -824,14 +893,19 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
                 ShiftId = Session.CurrentShift?.Id,
                 TillId = Session.TillId,
                 CustomerId = Customer?.Id,
-                Lines = Items.Select(i => new CheckoutLine(i.ProductId, i.Quantity, i.DiscountType, i.DiscountValue, i.PriceChanged ? i.UnitPrice : null, i.OptionIds, i.Note)).ToList(),
+                OrderId = ActiveOrder?.Id,
+                OrderVersion = ActiveOrder?.Version ?? 0,
+                Lines = HasOrder ? [] : Items.Select(ToCheckoutLine).ToList(),
+                ExpectedTotal = total,
+                PricedAt = _pricedAt,
+                AgeChecked = _ageChecked,
+                RemoveServiceCharge = IsServiceChargeRemoved,
+                ServiceChargeApprovedByUserId = _serviceChargeRemovedBy,
                 CartDiscountType = CartDiscountType,
                 CartDiscountValue = CartDiscountValue,
-                Payments = payment.Payments,
-                ChangeIn = payment.EffectiveChangeIn,
-                GiveChangeUsd = payment.GiveChangeUsd,
-                GiveChangeLbp = payment.GiveChangeLbp,
-                ExchangeRate = payment.Rate,
+                Payments = [],
+                Parts = parts,
+                ExchangeRate = settings.ActiveLbpRate,
                 ApprovedByUserId = _approvedByUserId,
                 Channel = Channel,
                 DeliveryFee = IsOnline ? DeliveryFee : 0,
@@ -850,9 +924,11 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
             return;
         }
 
-        // Cash changed hands: open the drawer (when this PC has one) before the receipt prints.
-        if (sale.CashTendered > 0 || sale.CashTenderedLbp > 0) CashDrawer.OpenFor(DrawerReason.CashSale);
-        var change = (sale.ChangeGiven, sale.ChangeGivenLbp) switch
+        // Cash changed hands: open the drawer (when this PC has one) before the receipt prints. With the bill split evenly,
+        // it opened for each person, who got their own change then.
+        var isSplit = parts.Count > 1;
+        if (!isSplit && (sale.CashTendered > 0 || sale.CashTenderedLbp > 0)) CashDrawer.OpenFor(DrawerReason.CashSale);
+        var change = isSplit ? null : (sale.ChangeGiven, sale.ChangeGivenLbp) switch
         {
             ( > 0, > 0) => $"{CurrencyFormat.Format(sale.ChangeGiven)} + {CurrencyFormat.Lbp(sale.ChangeGivenLbp)}",
             (_, > 0) => CurrencyFormat.Lbp(sale.ChangeGivenLbp),
@@ -860,8 +936,11 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
             _ => null,
         };
         SaleCompleted?.Invoke(this, change); // before the cart is cleared, so the display thanks instead of going idle
+        var wasOrder = HasOrder;
+        var wasAtTable = HasTable;
         ResetSale();
-        if (Session.Features.KitchenTickets) await PrintKitchenTicketsAsync(sale.Id);
+        if (wasOrder) await RefreshOpenOrdersAsync(); // its tickets printed as it was ordered
+        else if (Session.Features.KitchenTickets) await PrintTicketsAsync(() => _kitchenPrinter.PrintSaleAsync(sale.Id));
         _ = LoadBrowseProductsAsync(); // stock on the tiles changed
         var receipt = Core.Receipts.ReceiptFormatter.Format(ReceiptBuilder.FromSale(sale, _settings.Current), _settings.Current.ReceiptWidth);
         var title = change is not null
@@ -870,17 +949,18 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         Dialogs.ShowDialog(new TextPreviewViewModel(Dialogs, _print, title, receipt, Loc.T("Register.NewSale"), LocalPreferences.Current.ReceiptCopies,
             ReceiptLogo.For(_settings.Current)));
         FocusSearchRequested?.Invoke(this, EventArgs.Empty);
+        await BackToTablesAsync(wasAtTable);
     }
 
     /// <summary>
     /// The order's tickets to the kitchen and bar. One that doesn't print (printer off, out of paper) stays on the
     /// Kitchen page, and the cashier is told so the order isn't forgotten.
     /// </summary>
-    private async Task PrintKitchenTicketsAsync(int saleId)
+    private async Task PrintTicketsAsync(Func<Task<int>> print)
     {
         try
         {
-            var failed = await _kitchenPrinter.PrintSaleAsync(saleId);
+            var failed = await print();
             if (failed > 0) Dialogs.Toast(Loc.T("Kitchen.NotPrinted", failed), ToastKind.Warning);
         }
         catch (Exception ex)
@@ -899,14 +979,16 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     [ObservableProperty]
     public partial bool IsTakeaway { get; set; }
 
+    partial void OnIsTakeawayChanged(bool value) => OnPricingChanged(); // takeaway prices, and no service charge
+
     /// <summary>The eat in / takeaway switch: where the till offers takeaway, and not for an online order.</summary>
-    public bool ShowTakeaway => Session.Features.Takeaway && !IsOnline;
+    public bool ShowTakeaway => Session.Features.Takeaway && !IsOnline && !HasTable;
 
     /// <summary>A name or pager number to call the order by (printed on its tickets).</summary>
     [ObservableProperty]
     public partial string? CallName { get; set; }
 
-    public bool ShowCallName => Session.Features.OrderNumbers || Session.Features.KitchenTickets;
+    public bool ShowCallName => (Session.Features.OrderNumbers || Session.Features.KitchenTickets) && !HasTable;
 
     /// <summary>The bar with the two above, when either is shown.</summary>
     public bool ShowOrderDetails => ShowTakeaway || ShowCallName;
@@ -915,7 +997,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void LineNote()
     {
-        if (SelectedItem is not { } item) return;
+        if (SelectedItem is not { } item || IsLocked(item)) return;
         var note = Dialogs.Prompt(Loc.T("Register.LineNoteTitle"), Loc.T("Register.LineNotePrompt", item.ProductName), item.Note);
         if (note is null) return;
         item.Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
@@ -925,6 +1007,13 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
 
     private void ResetSale()
     {
+        ActiveOrder = null;
+        IsNewTab = false;
+        _ageChecked = false;
+        NewTable = null;
+        NewGuests = null;
+        _serviceChargeRemovedBy = null;
+        OnPropertyChanged(nameof(IsServiceChargeRemoved));
         IsTakeaway = false;
         CallName = null;
         Items.Clear();
@@ -979,6 +1068,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         if (e.PropertyName is nameof(CartItemViewModel.Quantity) or nameof(CartItemViewModel.DiscountType) or nameof(CartItemViewModel.DiscountValue)
             or nameof(CartItemViewModel.UnitPrice))
             Recalculate();
+        else if (e.PropertyName is nameof(CartItemViewModel.Course) or nameof(CartItemViewModel.HoldChoice)) UpdateHolds();
     }
 
     private bool _recalculating;
@@ -992,10 +1082,17 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
             var s = _settings.Current;
             Totals = Items.Count == 0
                 ? CartTotals.Empty
-                : CartCalculator.Calculate(Items.Select(i => i.ToInput()).ToList(), CartDiscountType, CartDiscountValue, s.TaxRate, s.PricesIncludeTax);
+                : CartCalculator.Calculate(Items.Select(i => i.ToInput()).ToList(), CartDiscountType, CartDiscountValue, s.TaxRate, s.PricesIncludeTax,
+                    ServiceChargePercent);
             for (var i = 0; i < Items.Count; i++) Items[i].Apply(Totals.Lines[i]);
+            UpdateHolds();
             OnPropertyChanged(nameof(ItemCount));
             OnPropertyChanged(nameof(HasItems));
+            OnPropertyChanged(nameof(CanKeepOpen));
+            OnPropertyChanged(nameof(KeepOpenText));
+            OnPropertyChanged(nameof(KeepOpenTip));
+            OnPropertyChanged(nameof(ShowServiceCharge));
+            OnPropertyChanged(nameof(ServiceChargeLabel));
             OnPropertyChanged(nameof(TaxLabel));
             OnPropertyChanged(nameof(ShowLbp));
             OnPropertyChanged(nameof(GrandTotal));

@@ -94,6 +94,9 @@ namespace UniPos.Data.Migrations
                     b.Property<int>("Currency")
                         .HasColumnType("int");
 
+                    b.Property<bool>("IsTipPayout")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -122,6 +125,12 @@ namespace UniPos.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("AgeRestricted")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Course")
+                        .HasColumnType("int");
+
                     b.Property<string>("Description")
                         .HasColumnType("nvarchar(max)");
 
@@ -140,6 +149,62 @@ namespace UniPos.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Categories");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.ComboChoice", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ComboPartId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ExtraPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComboPartId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("ComboChoices");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.ComboPart", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("ComboParts");
                 });
 
             modelBuilder.Entity("UniPos.Core.Entities.Customer", b =>
@@ -207,6 +272,19 @@ namespace UniPos.Data.Migrations
                     b.HasIndex("RegionId");
 
                     b.ToTable("Customers");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.DailyOrderNumber", b =>
+                {
+                    b.Property<DateTime>("Day")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.HasKey("Day", "Number");
+
+                    b.ToTable("DailyOrderNumbers");
                 });
 
             modelBuilder.Entity("UniPos.Core.Entities.DeliveryPartner", b =>
@@ -314,6 +392,73 @@ namespace UniPos.Data.Migrations
                     b.ToTable("DeliverySettlements");
                 });
 
+            modelBuilder.Entity("UniPos.Core.Entities.DiningArea", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DiningAreas");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.DiningTable", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<int>("Seats")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Shape")
+                        .HasColumnType("int");
+
+                    b.Property<int>("X")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Y")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AreaId");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
+
+                    b.ToTable("DiningTables");
+                });
+
             modelBuilder.Entity("UniPos.Core.Entities.ExchangeRateChange", b =>
                 {
                     b.Property<int>("Id")
@@ -414,6 +559,118 @@ namespace UniPos.Data.Migrations
                     b.ToTable("HeldSales");
                 });
 
+            modelBuilder.Entity("UniPos.Core.Entities.Ingredient", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<decimal>("PackCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("PackName")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<decimal>("PackSize")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<decimal>("ReorderLevel")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<decimal>("Stock")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("SupplierId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Unit")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.HasIndex("SupplierId");
+
+                    b.ToTable("Ingredients");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.IngredientMovement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("IngredientId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal>("QuantityAfter")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<decimal>("QuantityChange")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CreatedAt"), new[] { "IngredientId", "Type", "QuantityChange", "UnitCost" });
+
+                    b.HasIndex("Reference");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("IngredientId", "CreatedAt");
+
+                    b.ToTable("IngredientMovements");
+                });
+
             modelBuilder.Entity("UniPos.Core.Entities.KitchenTicket", b =>
                 {
                     b.Property<int>("Id")
@@ -428,6 +685,16 @@ namespace UniPos.Data.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OrderId")
+                        .HasColumnType("int");
 
                     b.Property<int?>("OrderNumber")
                         .HasColumnType("int");
@@ -445,8 +712,15 @@ namespace UniPos.Data.Migrations
                     b.Property<DateTime?>("PrintedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<int>("SaleId")
+                    b.Property<int>("Round")
                         .HasColumnType("int");
+
+                    b.Property<int?>("SaleId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ServerName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<int>("StationId")
                         .HasColumnType("int");
@@ -454,6 +728,8 @@ namespace UniPos.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("OrderId");
 
                     b.HasIndex("PrintedAt");
 
@@ -471,6 +747,9 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Course")
+                        .HasColumnType("int");
 
                     b.Property<int>("KitchenTicketId")
                         .HasColumnType("int");
@@ -570,6 +849,358 @@ namespace UniPos.Data.Migrations
                     b.ToTable("ModifierGroups");
                 });
 
+            modelBuilder.Entity("UniPos.Core.Entities.Order", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("AgeCheckedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("AgeCheckedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ApprovedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ApprovedReductionPercent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<DateTime?>("BillPrintedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("CartDiscountType")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("CartDiscountValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ClosedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Guests")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("OpenedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("OpenedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("OrderDay")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("OrderNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrderType")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Rounds")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SaleId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ServiceChargeRemovedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SplitFromOrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TableId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("OpenedByUserId");
+
+                    b.HasIndex("SaleId");
+
+                    b.HasIndex("ServerId");
+
+                    b.HasIndex("SplitFromOrderId");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("TableId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Orders_BusyTable")
+                        .HasFilter("[TableId] IS NOT NULL AND [Status] = 0 AND [SplitFromOrderId] IS NULL");
+
+                    b.ToTable("Orders");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.OrderLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AddedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("BelowCostApprovedAt")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Course")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DiscountType")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("DiscountValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("IsHeld")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("MenuPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Options")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PriceRuleName")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("RegularPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Round")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("OrderLines");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.OrderLineModifier", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Cost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("GroupName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("ModifierId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("OrderLineId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PartNumber")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ModifierId");
+
+                    b.HasIndex("OrderLineId");
+
+                    b.ToTable("OrderLineModifiers");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.OrderLinePart", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("ExtraPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Options")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("OrderLineId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PartName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderLineId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("OrderLineParts");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.OrderVoid", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ApprovedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Options")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovedByUserId");
+
+                    b.HasIndex("At");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("OrderVoids");
+                });
+
             modelBuilder.Entity("UniPos.Core.Entities.Payment", b =>
                 {
                     b.Property<int>("Id")
@@ -591,11 +1222,15 @@ namespace UniPos.Data.Migrations
                     b.Property<int>("SaleId")
                         .HasColumnType("int");
 
+                    b.Property<decimal>("Tip")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("SaleId");
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("SaleId"), new[] { "Method", "Amount" });
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("SaleId"), new[] { "Method", "Amount", "Tip" });
 
                     b.ToTable("Payments");
                 });
@@ -607,6 +1242,9 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("AgeRestricted")
+                        .HasColumnType("bit");
 
                     b.Property<string>("Barcode")
                         .HasMaxLength(64)
@@ -622,10 +1260,17 @@ namespace UniPos.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<decimal?>("DeliveryPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("Description")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsCombo")
                         .HasColumnType("bit");
 
                     b.Property<string>("Name")
@@ -657,6 +1302,10 @@ namespace UniPos.Data.Migrations
 
                     b.Property<int?>("SupplierId")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("TakeawayPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<bool>("TrackStock")
                         .HasColumnType("bit");
@@ -763,7 +1412,14 @@ namespace UniPos.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("ProductId")
+                    b.Property<int?>("IngredientId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PackSize")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("ProductId")
                         .HasColumnType("int");
 
                     b.Property<int>("PurchaseOrderId")
@@ -782,11 +1438,49 @@ namespace UniPos.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("IngredientId");
+
                     b.HasIndex("ProductId");
 
                     b.HasIndex("PurchaseOrderId");
 
                     b.ToTable("PurchaseOrderLines");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.RecipeLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("IngredientId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ModifierId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IngredientId");
+
+                    b.HasIndex("ModifierId", "IngredientId")
+                        .IsUnique()
+                        .HasFilter("[ModifierId] IS NOT NULL");
+
+                    b.HasIndex("ProductId", "IngredientId")
+                        .IsUnique()
+                        .HasFilter("[ProductId] IS NOT NULL");
+
+                    b.ToTable("RecipeLines");
                 });
 
             modelBuilder.Entity("UniPos.Core.Entities.Region", b =>
@@ -895,6 +1589,12 @@ namespace UniPos.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("AgeCheckedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("AgeCheckedByUserId")
+                        .HasColumnType("int");
+
                     b.Property<string>("CallName")
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
@@ -956,6 +1656,9 @@ namespace UniPos.Data.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int?>("Guests")
+                        .HasColumnType("int");
+
                     b.Property<int>("LoyaltyPointsEarned")
                         .HasColumnType("int");
 
@@ -982,6 +1685,24 @@ namespace UniPos.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<int?>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ServiceCharge")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("ServiceChargePercent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<int?>("ServiceChargeRemovedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ServiceChargeTax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<int?>("ShiftId")
                         .HasColumnType("int");
 
@@ -992,6 +1713,10 @@ namespace UniPos.Data.Migrations
                     b.Property<decimal>("Subtotal")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("TableName")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<decimal?>("TaxRate")
                         .HasPrecision(9, 4)
@@ -1019,13 +1744,15 @@ namespace UniPos.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AgeCheckedByUserId");
+
                     b.HasIndex("Courier");
 
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Courier"), new[] { "CreatedAt", "Status", "DeliverySettlementId" });
 
                     b.HasIndex("CreatedAt");
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CreatedAt"), new[] { "Status", "Channel", "Total", "Subtotal", "DiscountTotal", "TaxTotal", "DeliveryFee", "UserId", "CustomerId" });
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CreatedAt"), new[] { "Status", "Channel", "Total", "Subtotal", "DiscountTotal", "TaxTotal", "DeliveryFee", "ServiceCharge", "UserId", "CustomerId" });
 
                     b.HasIndex("CustomerId");
 
@@ -1037,6 +1764,8 @@ namespace UniPos.Data.Migrations
 
                     b.HasIndex("ReceiptNumber")
                         .IsUnique();
+
+                    b.HasIndex("ServerId");
 
                     b.HasIndex("ShiftId");
 
@@ -1082,6 +1811,10 @@ namespace UniPos.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("PriceRuleName")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<int>("ProductId")
                         .HasColumnType("int");
 
@@ -1092,6 +1825,10 @@ namespace UniPos.Data.Migrations
 
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("RegularPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("ReturnedQuantity")
                         .IsConcurrencyToken()
@@ -1153,6 +1890,9 @@ namespace UniPos.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<int?>("PartNumber")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("Price")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -1167,6 +1907,55 @@ namespace UniPos.Data.Migrations
                     b.HasIndex("SaleLineId");
 
                     b.ToTable("SaleLineModifiers");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.SaleLinePart", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("ExtraPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Options")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("PartName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("SaleLineId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("SaleLineId");
+
+                    b.ToTable("SaleLineParts");
                 });
 
             modelBuilder.Entity("UniPos.Core.Entities.SaleReturn", b =>
@@ -1203,6 +1992,10 @@ namespace UniPos.Data.Migrations
 
                     b.Property<int>("SaleId")
                         .HasColumnType("int");
+
+                    b.Property<decimal>("ServiceChargeRefund")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<int?>("ShiftId")
                         .HasColumnType("int");
@@ -1344,6 +2137,9 @@ namespace UniPos.Data.Migrations
 
                     b.Property<string>("Notes")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("OpenOrdersAtClose")
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("OpenedAt")
                         .HasColumnType("datetime2");
@@ -1574,6 +2370,9 @@ namespace UniPos.Data.Migrations
                         .HasPrecision(9, 4)
                         .HasColumnType("decimal(9,4)");
 
+                    b.Property<int>("MinimumAge")
+                        .HasColumnType("int");
+
                     b.Property<string>("Phone")
                         .HasColumnType("nvarchar(max)");
 
@@ -1604,6 +2403,10 @@ namespace UniPos.Data.Migrations
 
                     b.Property<int>("ReturnWindowDays")
                         .HasColumnType("int");
+
+                    b.Property<decimal>("ServiceChargePercent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)");
 
                     b.Property<string>("StoreName")
                         .IsRequired()
@@ -1665,6 +2468,71 @@ namespace UniPos.Data.Migrations
                     b.ToTable("Suppliers");
                 });
 
+            modelBuilder.Entity("UniPos.Core.Entities.TimeRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Days")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EndMinute")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int>("StartMinute")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TimeRules");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.TimeRuleTarget", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TimeRuleId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("TimeRuleId");
+
+                    b.ToTable("TimeRuleTargets");
+                });
+
             modelBuilder.Entity("UniPos.Core.Entities.User", b =>
                 {
                     b.Property<int>("Id")
@@ -1694,6 +2562,13 @@ namespace UniPos.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int>("PinFailures")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PinHash")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<string>("PreferredLanguage")
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
@@ -1715,6 +2590,79 @@ namespace UniPos.Data.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("UniPos.Core.Entities.WasteEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("Cost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("IngredientId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int?>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int>("Reason")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UndoneAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UndoneByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Unit")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.HasIndex("IngredientId");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("UndoneByUserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("WasteEntries");
+                });
+
             modelBuilder.Entity("UniPos.Core.Entities.CashMovement", b =>
                 {
                     b.HasOne("UniPos.Core.Entities.Shift", "Shift")
@@ -1724,6 +2672,36 @@ namespace UniPos.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Shift");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.ComboChoice", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.ComboPart", "ComboPart")
+                        .WithMany("Choices")
+                        .HasForeignKey("ComboPartId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("UniPos.Core.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ComboPart");
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.ComboPart", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.Product", "Product")
+                        .WithMany("ComboParts")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
                 });
 
             modelBuilder.Entity("UniPos.Core.Entities.Customer", b =>
@@ -1747,6 +2725,17 @@ namespace UniPos.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("UniPos.Core.Entities.DiningTable", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.DiningArea", "Area")
+                        .WithMany("Tables")
+                        .HasForeignKey("AreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Area");
+                });
+
             modelBuilder.Entity("UniPos.Core.Entities.ExchangeRateChange", b =>
                 {
                     b.HasOne("UniPos.Core.Entities.User", "User")
@@ -1766,19 +2755,53 @@ namespace UniPos.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
                 });
 
+            modelBuilder.Entity("UniPos.Core.Entities.Ingredient", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.Supplier", "Supplier")
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.IngredientMovement", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.Ingredient", "Ingredient")
+                        .WithMany()
+                        .HasForeignKey("IngredientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("UniPos.Core.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Ingredient");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("UniPos.Core.Entities.KitchenTicket", b =>
                 {
+                    b.HasOne("UniPos.Core.Entities.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("UniPos.Core.Entities.Sale", "Sale")
                         .WithMany()
                         .HasForeignKey("SaleId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("UniPos.Core.Entities.Station", "Station")
                         .WithMany()
                         .HasForeignKey("StationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Order");
 
                     b.Navigation("Sale");
 
@@ -1805,6 +2828,122 @@ namespace UniPos.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("ModifierGroup");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.Order", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("UniPos.Core.Entities.User", "OpenedBy")
+                        .WithMany()
+                        .HasForeignKey("OpenedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("UniPos.Core.Entities.Sale", "Sale")
+                        .WithMany()
+                        .HasForeignKey("SaleId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("UniPos.Core.Entities.User", "Server")
+                        .WithMany()
+                        .HasForeignKey("ServerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("UniPos.Core.Entities.DiningTable", "Table")
+                        .WithMany()
+                        .HasForeignKey("TableId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("OpenedBy");
+
+                    b.Navigation("Sale");
+
+                    b.Navigation("Server");
+
+                    b.Navigation("Table");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.OrderLine", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.Order", "Order")
+                        .WithMany("Lines")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("UniPos.Core.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.OrderLineModifier", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.Modifier", null)
+                        .WithMany()
+                        .HasForeignKey("ModifierId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("UniPos.Core.Entities.OrderLine", "OrderLine")
+                        .WithMany("Modifiers")
+                        .HasForeignKey("OrderLineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("OrderLine");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.OrderLinePart", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.OrderLine", "OrderLine")
+                        .WithMany("Parts")
+                        .HasForeignKey("OrderLineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("UniPos.Core.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("OrderLine");
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.OrderVoid", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("UniPos.Core.Entities.Order", "Order")
+                        .WithMany("Voids")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("UniPos.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Order");
                 });
 
             modelBuilder.Entity("UniPos.Core.Entities.Payment", b =>
@@ -1875,11 +3014,15 @@ namespace UniPos.Data.Migrations
 
             modelBuilder.Entity("UniPos.Core.Entities.PurchaseOrderLine", b =>
                 {
+                    b.HasOne("UniPos.Core.Entities.Ingredient", "Ingredient")
+                        .WithMany()
+                        .HasForeignKey("IngredientId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("UniPos.Core.Entities.Product", "Product")
                         .WithMany()
                         .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("UniPos.Core.Entities.PurchaseOrder", "PurchaseOrder")
                         .WithMany("Lines")
@@ -1887,13 +3030,45 @@ namespace UniPos.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.Navigation("Ingredient");
+
                     b.Navigation("Product");
 
                     b.Navigation("PurchaseOrder");
                 });
 
+            modelBuilder.Entity("UniPos.Core.Entities.RecipeLine", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.Ingredient", "Ingredient")
+                        .WithMany()
+                        .HasForeignKey("IngredientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("UniPos.Core.Entities.Modifier", "Modifier")
+                        .WithMany()
+                        .HasForeignKey("ModifierId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("UniPos.Core.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Ingredient");
+
+                    b.Navigation("Modifier");
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("UniPos.Core.Entities.Sale", b =>
                 {
+                    b.HasOne("UniPos.Core.Entities.User", "AgeCheckedBy")
+                        .WithMany()
+                        .HasForeignKey("AgeCheckedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("UniPos.Core.Entities.Customer", "Customer")
                         .WithMany()
                         .HasForeignKey("CustomerId")
@@ -1902,6 +3077,11 @@ namespace UniPos.Data.Migrations
                     b.HasOne("UniPos.Core.Entities.DeliverySettlement", "DeliverySettlement")
                         .WithMany("Sales")
                         .HasForeignKey("DeliverySettlementId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("UniPos.Core.Entities.User", "Server")
+                        .WithMany()
+                        .HasForeignKey("ServerId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("UniPos.Core.Entities.Shift", "Shift")
@@ -1915,9 +3095,13 @@ namespace UniPos.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("AgeCheckedBy");
+
                     b.Navigation("Customer");
 
                     b.Navigation("DeliverySettlement");
+
+                    b.Navigation("Server");
 
                     b.Navigation("Shift");
 
@@ -1955,6 +3139,25 @@ namespace UniPos.Data.Migrations
                         .HasForeignKey("SaleLineId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("SaleLine");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.SaleLinePart", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("UniPos.Core.Entities.SaleLine", "SaleLine")
+                        .WithMany("Parts")
+                        .HasForeignKey("SaleLineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
 
                     b.Navigation("SaleLine");
                 });
@@ -2093,14 +3296,79 @@ namespace UniPos.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
                 });
 
+            modelBuilder.Entity("UniPos.Core.Entities.TimeRuleTarget", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("UniPos.Core.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("UniPos.Core.Entities.TimeRule", "TimeRule")
+                        .WithMany("Targets")
+                        .HasForeignKey("TimeRuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Product");
+
+                    b.Navigation("TimeRule");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.WasteEntry", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.Ingredient", "Ingredient")
+                        .WithMany()
+                        .HasForeignKey("IngredientId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("UniPos.Core.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("UniPos.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UndoneByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("UniPos.Core.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Ingredient");
+
+                    b.Navigation("Product");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("UniPos.Core.Entities.Category", b =>
                 {
                     b.Navigation("Products");
                 });
 
+            modelBuilder.Entity("UniPos.Core.Entities.ComboPart", b =>
+                {
+                    b.Navigation("Choices");
+                });
+
             modelBuilder.Entity("UniPos.Core.Entities.DeliverySettlement", b =>
                 {
                     b.Navigation("Sales");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.DiningArea", b =>
+                {
+                    b.Navigation("Tables");
                 });
 
             modelBuilder.Entity("UniPos.Core.Entities.KitchenTicket", b =>
@@ -2113,8 +3381,24 @@ namespace UniPos.Data.Migrations
                     b.Navigation("Options");
                 });
 
+            modelBuilder.Entity("UniPos.Core.Entities.Order", b =>
+                {
+                    b.Navigation("Lines");
+
+                    b.Navigation("Voids");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.OrderLine", b =>
+                {
+                    b.Navigation("Modifiers");
+
+                    b.Navigation("Parts");
+                });
+
             modelBuilder.Entity("UniPos.Core.Entities.Product", b =>
                 {
+                    b.Navigation("ComboParts");
+
                     b.Navigation("ModifierGroups");
                 });
 
@@ -2133,6 +3417,8 @@ namespace UniPos.Data.Migrations
             modelBuilder.Entity("UniPos.Core.Entities.SaleLine", b =>
                 {
                     b.Navigation("Modifiers");
+
+                    b.Navigation("Parts");
                 });
 
             modelBuilder.Entity("UniPos.Core.Entities.SaleReturn", b =>
@@ -2147,6 +3433,11 @@ namespace UniPos.Data.Migrations
                     b.Navigation("CashMovements");
 
                     b.Navigation("Handovers");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.TimeRule", b =>
+                {
+                    b.Navigation("Targets");
                 });
 #pragma warning restore 612, 618
         }

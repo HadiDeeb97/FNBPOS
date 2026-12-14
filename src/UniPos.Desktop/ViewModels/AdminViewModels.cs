@@ -62,7 +62,7 @@ public sealed partial class UsersViewModel(IDialogService dialogs, UserService u
     }
 
     /// <summary>Managers can only act on cashier accounts.</summary>
-    private bool CanManageSelected() => SelectedUser is { } u && (CanManageAll || u.Role == UserRole.Cashier);
+    private bool CanManageSelected() => SelectedUser is { } u && (CanManageAll || UserService.IsStaff(u.Role));
     private bool CanManageOther() => CanManageSelected() && SelectedUser!.Id != session.User.Id;
 
     [RelayCommand(CanExecute = nameof(CanManageSelected))]
@@ -129,31 +129,46 @@ public sealed partial class UserEditorViewModel : DialogViewModelBase
         Role = existing?.Role ?? UserRole.Cashier;
         IsActive = existing?.IsActive ?? true;
         MustChangePassword = existing is null;
-        // Managers create cashiers only; the server checks this too.
-        Roles = session.Can(Permission.ManageUsers) ? Enum.GetValues<UserRole>() : [UserRole.Cashier];
+        // Managers create cashiers and waiters only; the server checks this too.
+        Roles = session.Can(Permission.ManageUsers)
+            ? [UserRole.Waiter, UserRole.Cashier, UserRole.Manager, UserRole.Admin]
+            : [UserRole.Waiter, UserRole.Cashier];
+        HasPin = existing?.HasPin ?? false;
     }
 
     public override string Title => Id == 0 ? Loc.T("Users.New") : Loc.T("Users.Edit", Username);
-    public int Id { get; }
+    public int Id { get; private set; }
     public bool IsNew => Id == 0;
     public UserRole[] Roles { get; }
     public bool CanChooseRole => Roles.Length > 1;
 
     [ObservableProperty] public partial string Username { get; set; }
     [ObservableProperty] public partial string FullName { get; set; }
-    [ObservableProperty] public partial UserRole Role { get; set; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(PinHint))] public partial UserRole Role { get; set; }
     [ObservableProperty] public partial bool IsActive { get; set; }
     [ObservableProperty] public partial bool MustChangePassword { get; set; }
 
     public string Password { get; set; } = "";
 
+    // ---- PIN to switch user ----
+
+    public bool HasPin { get; }
+    public string Pin { get; set; } = "";
+
+    [ObservableProperty] public partial bool RemovePin { get; set; }
+
+    public string PinHint => HasPin ? Loc.T("Users.PinKeep") : Loc.T("Users.PinOptional", UserService.MinPinLength(Role));
+
     [RelayCommand]
     private Task SaveAsync() => RunAsync(async () =>
     {
-        await _users.SaveAsync(new User
+        var saved = await _users.SaveAsync(new User
         {
             Id = Id, Username = Username, FullName = FullName, Role = Role, IsActive = IsActive, MustChangePassword = MustChangePassword,
         }, string.IsNullOrEmpty(Password) ? null : Password, _session.User.Id);
+        Id = saved.Id; // a PIN refused below leaves the account saved: saving again changes it instead of adding another
+        if (RemovePin) await _users.SetPinAsync(saved.Id, null, _session.User.Id);
+        else if (!string.IsNullOrWhiteSpace(Pin)) await _users.SetPinAsync(saved.Id, Pin, _session.User.Id);
         Close(true);
     });
 

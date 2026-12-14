@@ -116,6 +116,14 @@
                                         <TextBlock DockPanel.Dock="Right" Text="{Binding Summary.ExpectedCash, Converter={StaticResource Money}}" FontWeight="Bold" FontSize="20" />
                                         <TextBlock Text="{l:T Shift.Expected}" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
                                     </DockPanel>
+                                    <!-- Card tips are paid to the staff out of the drawer before it is counted -->
+                                    <StackPanel Margin="0,8,0,0" Visibility="{Binding Summary.TipsToPayOut, Converter={StaticResource HasValueToVis}}">
+                                        <DockPanel Style="{StaticResource SummaryRow}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.TipsToPayOut, Converter={StaticResource Money}}" /><TextBlock Text="{l:T Shift.TipsAtClose}" Style="{StaticResource MutedText}" /></DockPanel>
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Summary.ExpectedAtCount, Converter={StaticResource Money}}" FontWeight="Bold" FontSize="16" />
+                                            <TextBlock Text="{l:T Shift.ToCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                             <Border Background="{StaticResource SurfaceAltBrush}" CornerRadius="10" Padding="14,10" Margin="0,10,0,0"
@@ -196,6 +204,44 @@
                         <StackPanel>
                             <TextBlock Text="{l:T Shift.EndOfDay}" Style="{StaticResource SectionTitle}" />
                             <TextBlock Text="{l:T Shift.CountHint}" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
+                            <Border Style="{StaticResource Banner}" Margin="0,12,0,0" Visibility="{Binding OpenOrdersText, Converter={StaticResource HasValueToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding OpenOrdersText}" TextWrapping="Wrap" />
+                                    <!-- Which ones, to ask for their payment before closing -->
+                                    <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
+                                        <ItemsControl ItemsSource="{Binding Summary.OpenOrderList}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,1,10,1" MaxWidth="420" HorizontalAlignment="Left">
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Amount, Converter={StaticResource Money}}" FontWeight="SemiBold" Margin="24,0,0,0" />
+                                                        <TextBlock Text="{Binding Name}" MinWidth="200" TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Banner}" Margin="0,12,0,0" Visibility="{Binding TipsText, Converter={StaticResource HasValueToVis}}">
+                                <TextBlock Text="{Binding TipsText}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                            </Border>
+                            <!-- Whose tips they are, to hand each server their share -->
+                            <StackPanel Margin="0,10,0,0" Visibility="{Binding Summary.TipsByServer, Converter={StaticResource HasValueToVis}}">
+                                <TextBlock Text="{l:T Shift.TipsByServer}" Style="{StaticResource Caption}" />
+                                <ItemsControl ItemsSource="{Binding Summary.TipsByServer}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,2">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Amount, Converter={StaticResource Money}}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Name}" />
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <Border Style="{StaticResource Banner}" Margin="0,12,0,0" Visibility="{Binding TipsOwedText, Converter={StaticResource HasValueToVis}}">
+                                <TextBlock Text="{Binding TipsOwedText}" TextWrapping="Wrap" />
+                            </Border>
                             <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                                 <StackPanel>
                                     <TextBlock Text="{l:T Shift.CountedUsd}" Style="{StaticResource FieldLabel}" Margin="0,0,0,5" />

@@ -1,6 +1,6 @@
 namespace UniPos.Core.Entities;
 
-/// <summary>A parked cart that can be resumed later (customer went to fitting room, etc.).</summary>
+/// <summary>A parked cart that can be resumed later (the customer went back for something, the next one is served meanwhile).</summary>
 public class HeldSale : Entity
 {
     public string Label { get; set; } = "";

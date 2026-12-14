@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using UniPos.Core;
 using UniPos.Core.Entities;
 using UniPos.Core.Receipts;
+using UniPos.Core.Pricing;
 using UniPos.Core.Security;
 using UniPos.Data.Services;
 using UniPos.Desktop.Infrastructure;
@@ -52,8 +53,8 @@ public sealed partial class ReturnsViewModel(
     public string Title => Loc.T("Nav.Returns");
 
     public string[] ReasonPresets { get; } =
-        [Loc.T("Returns.Reason.WrongSize"), Loc.T("Returns.Reason.ChangedMind"), Loc.T("Returns.Reason.Defective"),
-         Loc.T("Returns.Reason.NotAsDescribed"), Loc.T("Returns.Reason.Gift"), Loc.T("Returns.Reason.Exchange")];
+        [Loc.T("Returns.Reason.WrongOrder"), Loc.T("Returns.Reason.Late"), Loc.T("Returns.Reason.NotGood"),
+         Loc.T("Returns.Reason.ChangedMind"), Loc.T("Returns.Reason.Exchange")];
 
     [ObservableProperty]
     public partial string ReceiptNumber { get; set; } = "";
@@ -181,7 +182,12 @@ public sealed partial class ReturnsViewModel(
 
     private void OnLineChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => UpdateTotal();
 
-    private void UpdateTotal() => EstimatedRefund = Lines.Sum(l => l.EstimatedRefund);
+    /// <summary>The items chosen, with their share of the service charge (the exact amount is worked out before refunding).</summary>
+    private void UpdateTotal()
+    {
+        var items = Lines.Sum(l => l.EstimatedRefund);
+        EstimatedRefund = items + (Sale is null ? 0 : OrderPricing.ServiceRefund(Sale.ServiceChargePaid, Sale.Lines.Sum(l => l.LineTotal), items, 0));
+    }
 
     [RelayCommand]
     private void ReturnAll()

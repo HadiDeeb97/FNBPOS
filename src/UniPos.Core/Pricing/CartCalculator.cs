@@ -25,7 +25,9 @@ public sealed record CartTotals(
     decimal LineDiscounts,
     decimal CartDiscount,
     decimal TaxTotal,
-    decimal Total)
+    decimal Total,
+    decimal ServiceCharge = 0m,
+    decimal ServiceChargeTax = 0m)
 {
     public decimal DiscountTotal => LineDiscounts + CartDiscount;
     public decimal TotalExcludingTax => Total - TaxTotal;
@@ -54,12 +56,16 @@ public static class CartCalculator
     public static decimal DiscountPercent(decimal gross, decimal discount) =>
         gross <= 0 ? 0m : Math.Round(discount / gross * 100m, 2);
 
+    /// <param name="serviceChargePercent">
+    /// Added on the items after their discounts, and taxed like them (so with prices that include tax, the charge does too).
+    /// </param>
     public static CartTotals Calculate(
         IReadOnlyList<CartLineInput> lines,
         DiscountType cartDiscountType,
         decimal cartDiscountValue,
         decimal taxRatePercent,
-        bool pricesIncludeTax)
+        bool pricesIncludeTax,
+        decimal serviceChargePercent = 0m)
     {
         if (lines.Count == 0) return CartTotals.Empty;
 
@@ -87,27 +93,30 @@ public static class CartCalculator
         for (var i = 0; i < lines.Count; i++)
         {
             var taxable = afterLine[i] - shares[i];
-            decimal tax, total;
-            if (pricesIncludeTax)
-            {
-                tax = Money.Round(taxable - taxable / (1m + rate));
-                total = taxable;
-            }
-            else
-            {
-                tax = Money.Round(taxable * rate);
-                total = taxable + tax;
-            }
+            var (tax, total) = WithTax(taxable, rate, pricesIncludeTax);
             results[i] = new CartLineResult(gross[i], lineDiscount[i], shares[i], tax, total);
         }
+
+        var service = Money.Round(results.Sum(r => r.Taxable) * Math.Max(serviceChargePercent, 0m) / 100m);
+        var (serviceTax, serviceTotal) = WithTax(service, rate, pricesIncludeTax);
 
         return new CartTotals(
             results,
             Subtotal: gross.Sum(),
             LineDiscounts: lineDiscount.Sum(),
             CartDiscount: cartDiscount,
-            TaxTotal: results.Sum(r => r.Tax),
-            Total: results.Sum(r => r.Total));
+            TaxTotal: results.Sum(r => r.Tax) + serviceTax,
+            Total: results.Sum(r => r.Total) + serviceTotal,
+            ServiceCharge: service,
+            ServiceChargeTax: serviceTax);
+    }
+
+    /// <summary>The tax on an amount, and what the customer pays for it.</summary>
+    private static (decimal Tax, decimal Total) WithTax(decimal amount, decimal rate, bool pricesIncludeTax)
+    {
+        if (pricesIncludeTax) return (Money.Round(amount - amount / (1m + rate)), amount);
+        var tax = Money.Round(amount * rate);
+        return (tax, amount + tax);
     }
 
     /// <summary>

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using UniPos.Core;
 using UniPos.Core.Entities;
-using UniPos.Core.Menu;
 using UniPos.Core.Pricing;
 using UniPos.Core.Security;
 using UniPos.Core.Text;
@@ -20,23 +19,31 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
 
     private async Task<Sale> CompleteOnceAsync(CheckoutRequest request, CancellationToken ct)
     {
-        if (request.Lines.Count == 0) throw new BusinessRuleException(Loc.T("Err.CartEmpty"));
-        if (request.Lines.Any(l => l.Quantity <= 0)) throw new BusinessRuleException(Loc.T("Err.QtyAtLeastOne"));
+        if (request.Lines.Count == 0 && request.OrderId is null) throw new BusinessRuleException(Loc.T("Err.CartEmpty"));
         if (request.DeliveryFee < 0) throw new BusinessRuleException(Loc.T("Err.DeliveryFeeNegative"));
         if (request.DeliveryFee > 0 && request.Channel == SalesChannel.InStore)
             throw new BusinessRuleException(Loc.T("Err.DeliveryFeeInStore"));
+        if (request.Channel != SalesChannel.InStore && request.OrderId is not null)
+            throw new BusinessRuleException(Loc.T("Err.OnlineNotKeptOpen"));
         if (request.Channel != SalesChannel.InStore && request.CustomerId is null)
             throw new BusinessRuleException(Loc.T("Err.OnlineNeedsCustomer"));
-        if (request.Channel == SalesChannel.InStore && request.Payments.Any(p => p.Method == PaymentMethod.Delivery && p.Amount > 0))
+        var parts = request.Parts ?? [new PaymentPart(0, request.Payments)
+        {
+            ChangeIn = request.ChangeIn, GiveChangeUsd = request.GiveChangeUsd, GiveChangeLbp = request.GiveChangeLbp,
+        }];
+        if (request.Channel == SalesChannel.InStore && parts.Any(x => x.Payments.Any(p => p.Method == PaymentMethod.Delivery && p.Amount > 0)))
             throw new BusinessRuleException(Loc.T("Err.DeliveryPaymentInStore"));
 
         await using var db = await factory.CreateDbContextAsync(ct);
         var settings = await db.Settings.AsNoTracking().OrderBy(s => s.Id).FirstOrDefaultAsync(ct) ?? new StoreSettings();
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.UserId && u.IsActive, ct)
                    ?? throw new BusinessRuleException(Loc.T("Err.CashierInactive"));
+        if (!Permissions.Has(user.Role, Permission.TakePayments)) throw new BusinessRuleException(Loc.T("Err.WaitersCantPay"));
         var features = await FeatureService.ReadAsync(db, request.TillId, ct);
         if (request.Channel != SalesChannel.InStore && !features.Delivery)
             throw new BusinessRuleException(Loc.T("Err.DeliveryOff"));
+        if (!features.Tips && parts.Any(x => x.Payments.Any(p => p.Tip > 0)))
+            throw new BusinessRuleException(Loc.T("Err.TipsOff"));
 
         Shift? shift = null;
         if (request.ShiftId is { } shiftId)
@@ -48,37 +55,41 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             db.Entry(shift).Property(s => s.Status).IsModified = true;
         }
 
+        // Paying an open order: what was ordered, at the prices it was ordered at. Otherwise the cart, at today's menu.
+        var order = request.OrderId is { } orderId
+            ? await OrderService.LoadOpenAsync(db, orderId, request.OrderVersion, ct)
+            : null;
+        // An online order is delivered; otherwise eat in, unless takeaway was asked where the till offers it.
+        var orderType = order is not null ? order.OrderType
+            : request.Channel != SalesChannel.InStore ? OrderType.Delivery
+            : request.OrderType == OrderType.Takeaway && features.Takeaway ? OrderType.Takeaway
+            : OrderType.EatIn;
+        var priced = order is not null
+            ? order.Lines.Select(PricedLine.FromOrder).ToList()
+            : await Checkout.PriceAsync(db, request.Lines, features, orderType, Checkout.PricingTime(request.PricedAt, DateTime.Now), ct);
+        // An order was checked as it was sent.
+        var ageChecked = order is null && Checkout.CheckAge(features, settings, priced, request.AgeChecked);
+        if (order?.Lines.FirstOrDefault(l => l.IsHeld) is { } held) throw new BusinessRuleException(Loc.T("Err.ItemsOnHold", held.ProductName));
+        if (priced.Count == 0) throw new BusinessRuleException(Loc.T("Err.CartEmpty"));
+
         Customer? customer = null;
-        if (request.CustomerId is { } customerId)
+        if ((order is not null ? order.CustomerId : request.CustomerId) is { } customerId)
             customer = await db.Customers.FirstOrDefaultAsync(c => c.Id == customerId, ct)
                        ?? throw new BusinessRuleException(Loc.T("Err.CustomerNotFound"));
 
-        // Load the items with their options (tracked: their stock changes) and price the cart with server-side prices.
-        var productIds = request.Lines.Select(l => l.ProductId).Distinct().ToList();
-        var products = await ProductService.WithOptions(db.Products)
-            .Where(p => productIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, ct);
+        var serviceRemovedBy = order?.ServiceChargeRemovedByUserId;
+        if (order is null && request.RemoveServiceCharge
+            && OrderPricing.ServiceChargePercent(settings, features, request.Channel, orderType, removed: false) > 0)
+            serviceRemovedBy = await Checkout.ApproverAsync(db, user, request.ServiceChargeApprovedByUserId, Permission.RemoveServiceCharge, ct)
+                               ?? throw new BusinessRuleException(Loc.T("Err.ServiceChargeNeedsApproval"));
+        var servicePercent = OrderPricing.ServiceChargePercent(settings, features, request.Channel, orderType, serviceRemovedBy is not null);
 
-        var priced = new List<PricedLine>();
-        foreach (var line in request.Lines)
-        {
-            if (!products.TryGetValue(line.ProductId, out var p) || !p.IsActive)
-                throw new BusinessRuleException(Loc.T("Err.ItemUnavailable"));
-            if (p.SoldOut) throw new BusinessRuleException(Loc.T("Err.ItemSoldOut", p.Name));
-            if (ModifierRules.Problem(p, line.PickedOptions) is { } problem) throw new BusinessRuleException(problem);
-            var options = ModifierRules.Ordered(p, line.PickedOptions);
-            priced.Add(new PricedLine(line, p, options, ModifierRules.Price(p, options), ModifierRules.Cost(p, options)));
-        }
-
-        // The price charged: the menu price, or one typed at the till (to the cent, and more than nothing).
-        if (request.Lines.Any(l => l.UnitPrice is { } typed && Money.Round(typed) <= 0))
-            throw new BusinessRuleException(Loc.T("Err.PriceMustBePositive"));
-
+        var (discountType, discountValue) = order is not null
+            ? (order.CartDiscountType, order.CartDiscountValue)
+            : (request.CartDiscountType, request.CartDiscountValue);
         var totals = CartCalculator.Calculate(
-            priced.Select(l => new CartLineInput(l.Charged, l.Request.Quantity, l.Request.DiscountType, l.Request.DiscountValue)).ToList(),
-            request.CartDiscountType, request.CartDiscountValue, settings.TaxRate, settings.PricesIncludeTax);
-
-        await EnforcePriceRulesAsync(db, user, request, totals, priced, settings, ct);
+            priced.Select(l => l.ToInput()).ToList(), discountType, discountValue, settings.TaxRate, settings.PricesIncludeTax, servicePercent);
+        await Checkout.EnforcePriceRulesAsync(db, user, request.ApprovedByUserId, totals, priced, settings, order?.ApprovedReductionPercent ?? 0, ct);
 
         // Payments.
         var sale = new Sale
@@ -91,32 +102,44 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             PricesIncludeTax = settings.PricesIncludeTax,
             Subtotal = totals.Subtotal,
             DiscountTotal = totals.DiscountTotal,
+            ServiceChargePercent = servicePercent,
+            ServiceCharge = totals.ServiceCharge,
+            ServiceChargeTax = totals.ServiceChargeTax,
+            ServiceChargeRemovedByUserId = serviceRemovedBy,
             TaxTotal = totals.TaxTotal,
             Total = totals.Total + Money.Round(request.DeliveryFee),
             DeliveryFee = Money.Round(request.DeliveryFee),
             Channel = request.Channel,
             Courier = request.Channel == SalesChannel.InStore ? null : QueryHelpers.Clean(request.Courier),
             DeliveryReference = request.Channel == SalesChannel.InStore ? null : QueryHelpers.Clean(request.DeliveryReference)?.ToUpperInvariant(),
-            CartDiscountType = request.CartDiscountType,
-            CartDiscountValue = request.CartDiscountType == DiscountType.None ? 0 : request.CartDiscountValue,
-            Notes = QueryHelpers.Clean(request.Notes),
+            CartDiscountType = discountType,
+            CartDiscountValue = discountType == DiscountType.None ? 0 : discountValue,
+            Notes = order is not null ? order.Notes : QueryHelpers.Clean(request.Notes),
             Status = SaleStatus.Completed,
-            // An online order is delivered; otherwise eat in, unless takeaway was asked where the till offers it.
-            OrderType = request.Channel != SalesChannel.InStore ? OrderType.Delivery
-                : request.OrderType == OrderType.Takeaway && features.Takeaway ? OrderType.Takeaway
-                : OrderType.EatIn,
-            CallName = QueryHelpers.Clean(request.CallName),
+            OrderType = orderType,
+            CallName = order is not null ? order.Label : QueryHelpers.Clean(request.CallName),
+            TableName = order?.Table?.Name,
+            Guests = order?.Guests,
+            ServerId = order?.ServerId ?? user.Id,
+            AgeCheckedByUserId = ageChecked ? user.Id : order?.AgeCheckedByUserId,
+            AgeCheckedAt = ageChecked ? DateTime.Now : order?.AgeCheckedAt,
         };
         if (sale.CallName?.Length > 60) throw new BusinessRuleException(Loc.T("Err.CallNameLength"));
-        if (request.Lines.Any(l => l.Note?.Trim().Length > 200)) throw new BusinessRuleException(Loc.T("Err.LineNoteLength"));
-        ApplyPayments(sale, request.Payments, customer, settings, request.ChangeIn, request.ExchangeRate, request.GiveChangeUsd, request.GiveChangeLbp);
+        if (request.ExpectedTotal is { } shown && shown != sale.Total)
+            throw new BusinessRuleException(Loc.T("Err.TotalChanged", shown, sale.Total));
+        if (request.Parts is null) parts = [parts[0] with { Amount = sale.Total }];
+        ApplyPayments(sale, parts, customer, settings, request.ExchangeRate);
 
         // Lines + stock.
         sale.ReceiptNumber = await NextReceiptNumberAsync(db, settings.ReceiptPrefix, sale.CreatedAt, ct);
-        if (features.OrderNumbers)
+        if (order is not null)
+        {
+            (sale.OrderDay, sale.OrderNumber) = (order.OrderDay, order.OrderNumber);
+        }
+        else if (features.OrderNumbers)
         {
             sale.OrderDay = sale.CreatedAt.Date;
-            sale.OrderNumber = (await db.Sales.Where(s => s.OrderDay == sale.OrderDay).MaxAsync(s => s.OrderNumber, ct) ?? 0) + 1;
+            sale.OrderNumber = await Checkout.TakeOrderNumberAsync(db, sale.CreatedAt.Date, ct);
         }
         for (var i = 0; i < priced.Count; i++)
         {
@@ -125,28 +148,50 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             sale.Lines.Add(new SaleLine
             {
                 ProductId = l.Product.Id,
-                ProductName = l.Product.Name,
-                Options = ModifierRules.Describe(l.Options),
+                ProductName = l.Name,
+                Options = l.OptionsText,
                 Sku = l.Product.Sku,
                 CategoryName = l.Product.Category?.Name,
                 UnitPrice = l.Charged,
                 ListPrice = l.Charged != l.MenuPrice ? l.MenuPrice : null,
+                // A price typed over the happy hour's is the cashier's, not the happy hour's.
+                RegularPrice = l.Charged == l.MenuPrice ? l.RegularPrice : null,
+                PriceRuleName = l.Charged == l.MenuPrice ? l.RuleName : null,
                 UnitCost = l.Cost,
-                Quantity = l.Request.Quantity,
-                Note = QueryHelpers.Clean(l.Request.Note),
+                Quantity = l.Quantity,
+                Note = l.Note,
                 DiscountAmount = r.Discount,
                 TaxAmount = r.Tax,
                 LineTotal = r.Total,
                 Modifiers = l.Options.Select(o => new SaleLineModifier
                 {
-                    ModifierId = o.Id, GroupName = o.ModifierGroup!.Name, Name = o.Name, Price = o.Price, Cost = o.Cost,
+                    ModifierId = o.ModifierId, GroupName = o.GroupName, Name = o.Name, Price = o.Price, Cost = o.Cost, PartNumber = o.Part,
                 }).ToList(),
+                Parts = l.Parts.Select(p => p.CopyTo(new SaleLinePart())).ToList(),
             });
-            StockLedger.Apply(db, l.Product, -l.Request.Quantity, StockMovementType.Sale, user.Id, sale.ReceiptNumber,
-                allowNegative: settings.AllowNegativeStock);
+            // What an open order is paying for was already served: a count that has run out since can't stop the payment.
+            foreach (var product in l.Contents)
+                StockLedger.Apply(db, product, -l.Quantity, StockMovementType.Sale, user.Id, sale.ReceiptNumber,
+                    allowNegative: settings.AllowNegativeStock || order is not null);
         }
+        if (features.Recipes) await IngredientLedger.TakeForSaleAsync(db, priced, sale.ReceiptNumber, user.Id, ct);
 
-        if (features.KitchenTickets) AddKitchenTickets(db, sale, priced);
+        if (order is not null)
+        {
+            // Its tickets went to the kitchen as it was ordered; from now on they belong to the receipt.
+            foreach (var ticket in await db.KitchenTickets.Where(t => t.OrderId == order.Id).ToListAsync(ct)) ticket.Sale = sale;
+            order.Status = OrderStatus.Paid;
+            order.ClosedAt = order.ChangedAt = sale.CreatedAt;
+            order.ClosedByUserId = user.Id;
+            order.Sale = sale;
+        }
+        else if (features.KitchenTickets)
+        {
+            Checkout.AddTickets(db, priced.SelectMany(Checkout.TicketLines), () => new KitchenTicket
+            {
+                Sale = sale, CreatedAt = sale.CreatedAt, OrderNumber = sale.OrderNumber, OrderType = sale.OrderType, CallName = sale.CallName,
+            });
+        }
 
         db.Sales.Add(sale);
         try
@@ -166,84 +211,83 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
     }
 
     /// <summary>
-    /// One ticket per station for the items made there, saved with the sale (printed afterwards; see
-    /// <see cref="KitchenService"/>). Items with no station, or whose station is switched off, get none.
+    /// Takes the payments of each part (one for a normal sale, one per person when a bill is split evenly). Cash, change
+    /// and the rest are worked out per part, as each person pays and gets their own change, and recorded together on the sale.
     /// </summary>
-    private static void AddKitchenTickets(PosDbContext db, Sale sale, IReadOnlyList<PricedLine> lines)
-    {
-        foreach (var station in lines.Where(l => l.Product.Station is { IsActive: true }).GroupBy(l => l.Product.StationId!.Value))
-        {
-            db.KitchenTickets.Add(new KitchenTicket
-            {
-                Sale = sale,
-                StationId = station.Key,
-                CreatedAt = sale.CreatedAt,
-                OrderNumber = sale.OrderNumber,
-                OrderType = sale.OrderType,
-                CallName = sale.CallName,
-                Lines = station.Select(l => new KitchenTicketLine
-                {
-                    ProductName = l.Product.Name, Options = ModifierRules.Describe(l.Options),
-                    Note = QueryHelpers.Clean(l.Request.Note), Quantity = l.Request.Quantity,
-                }).ToList(),
-            });
-        }
-    }
-
-    /// <summary>
-    /// A cashier needs a manager's approval to give more than the discount limit off the shelf prices (typed prices and
-    /// discounts together), or to sell anything below cost.
-    /// </summary>
-    private static async Task EnforcePriceRulesAsync(PosDbContext db, User user, CheckoutRequest request, CartTotals totals,
-        IReadOnlyList<PricedLine> lines, StoreSettings settings, CancellationToken ct)
-    {
-        if (Permissions.Has(user.Role, Permission.OverrideDiscountLimit)) return;
-
-        var reduction = PriceRules.ReductionPercent(lines.Select(l => (l.MenuPrice, l.Request.Quantity)).ToList(), totals);
-        var belowCost = lines
-            .Where((l, i) => PriceRules.IsBelowCost(totals.Lines[i], l.Request.Quantity, l.Cost))
-            .Select(l => l.Product.Name)
-            .ToList();
-        if (reduction <= settings.MaxCashierDiscountPercent && belowCost.Count == 0) return;
-
-        if (request.ApprovedByUserId is { } approverId)
-        {
-            var approver = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == approverId && u.IsActive, ct);
-            if (approver is not null && Permissions.Has(approver.Role, Permission.OverrideDiscountLimit)) return;
-        }
-
-        throw new BusinessRuleException(belowCost.Count > 0
-            ? Loc.T("Err.BelowCostNeedsApproval", string.Join(", ", belowCost))
-            : Loc.T("Err.DiscountNeedsApproval", settings.MaxCashierDiscountPercent));
-    }
-
     internal static void ApplyPayments(
-        Sale sale, IReadOnlyList<PaymentInput> payments, Customer? customer, StoreSettings settings,
-        ChangeCurrency changeIn = ChangeCurrency.Usd, decimal shownRate = 0, decimal? giveUsd = null, decimal? giveLbp = null)
+        Sale sale, IReadOnlyList<PaymentPart> parts, Customer? customer, StoreSettings settings, decimal shownRate)
     {
-        if (giveUsd is not null && giveLbp is not null) giveLbp = null; // one side is fixed, the other worked out
-        if (payments.Any(p => p.Amount < 0)) throw new BusinessRuleException(Loc.T("Err.PaymentNegative"));
+        if (parts.Sum(p => p.Amount) != sale.Total || parts.Count > 1 && parts.Any(p => p.Amount <= 0))
+            throw new BusinessRuleException(Loc.T("Err.PartsDontAddUp"));
+
+        sale.ExchangeRate = settings.ActiveLbpRate;
+        decimal pointsValue = 0, appliedUsd = 0, appliedFromLbp = 0;
+        foreach (var part in parts)
+        {
+            var (points, cash, tender) = ApplyPart(sale, part, customer, settings, shownRate);
+            pointsValue += points;
+            appliedUsd += cash.AppliedUsd;
+            appliedFromLbp += cash.AppliedFromLbp;
+            sale.CashTendered += tender.Usd;
+            sale.ChangeGiven += cash.ChangeUsd;
+            sale.CashTenderedLbp += tender.Lbp;
+            sale.ChangeGivenLbp += cash.ChangeLbp;
+        }
+
+        // Points are worked out once over all points payments: rounding each one up separately could need more
+        // points than the customer has (two payments of $0.01 at 3 cents a point would take 2 points, not 1).
+        if (pointsValue > 0 && customer is not null)
+        {
+            var points = (int)Math.Ceiling(pointsValue / settings.LoyaltyPointValue);
+            if (customer.LoyaltyPoints < points)
+                throw new BusinessRuleException(Loc.T("Err.CustomerPointsOnly", customer.LoyaltyPoints));
+            customer.LoyaltyPoints -= points;
+            sale.LoyaltyPointsRedeemed += points;
+        }
+
+        if (appliedUsd > 0)
+            sale.Payments.Add(new Payment { Method = PaymentMethod.Cash, Amount = appliedUsd });
+        if (appliedFromLbp > 0)
+            sale.Payments.Add(new Payment { Method = PaymentMethod.CashLbp, Amount = appliedFromLbp });
+
+        if (customer is not null)
+        {
+            var earningSpend = sale.Payments
+                .Where(p => EarnsPoints(p.Method))
+                .Sum(p => p.Amount);
+            sale.LoyaltyPointsEarned = (int)Math.Floor(earningSpend * settings.LoyaltyPointsPerUnit);
+            customer.LoyaltyPoints += sale.LoyaltyPointsEarned;
+        }
+    }
+
+    /// <summary>Checks one part and adds its card, wallet, credit and points payments; returns the points' value and its cash.</summary>
+    private static (decimal PointsValue, CashSettlement Cash, CashTender Tender) ApplyPart(
+        Sale sale, PaymentPart part, Customer? customer, StoreSettings settings, decimal shownRate)
+    {
+        var payments = part.Payments;
+        // One side of the cashier's split of the change is fixed, the other worked out.
+        var giveLbp = part.GiveChangeUsd is null ? part.GiveChangeLbp : null;
+        if (payments.Any(p => p.Amount < 0 || p.Tip < 0)) throw new BusinessRuleException(Loc.T("Err.PaymentNegative"));
+        if (payments.Any(p => p.Tip > 0 && (p.Method != PaymentMethod.Card || p.Amount <= 0)))
+            throw new BusinessRuleException(Loc.T("Err.TipNeedsCard"));
 
         var nonCash = payments.Where(p => !IsCash(p.Method) && p.Amount > 0).ToList();
         var nonCashTotal = nonCash.Sum(p => Money.Round(p.Amount));
-        if (nonCashTotal > sale.Total)
+        if (nonCashTotal > part.Amount)
             throw new BusinessRuleException(Loc.T("Err.NonCashExceeds"));
 
         var tender = new CashTender(
             Money.Round(payments.Where(p => p.Method == PaymentMethod.Cash).Sum(p => p.Amount)),
             Math.Round(payments.Where(p => p.Method == PaymentMethod.CashLbp).Sum(p => p.Amount), 0, MidpointRounding.AwayFromZero),
-            changeIn, giveUsd, giveLbp);
+            part.ChangeIn, part.GiveChangeUsd, giveLbp);
+        if (tender.Lbp > 0 || tender.ChangeIn != ChangeCurrency.Usd || tender.HasSplit) EnsureRate(settings, shownRate);
 
-        var rate = settings.ActiveLbpRate;
-        sale.ExchangeRate = rate;
-        if (tender.Lbp > 0 || changeIn != ChangeCurrency.Usd || tender.HasSplit) EnsureRate(settings, shownRate);
-
-        var cashDue = sale.Total - nonCashTotal;
+        var cashDue = part.Amount - nonCashTotal;
         // Cash handed over when other payments already cover the sale would all be "change": refuse it rather than
         // record cash in and out of the drawer that never happened.
         if (cashDue <= 0 && (tender.Usd > 0 || tender.Lbp > 0))
             throw new BusinessRuleException(Loc.T("Err.CashNotNeeded"));
-        var cash = CashSettlement.Calculate(cashDue, tender, rate, settings.LbpRounding);
+        var cash = CashSettlement.Calculate(cashDue, tender, settings.ActiveLbpRate, settings.LbpRounding);
         if (!cash.IsCovered)
             throw new BusinessRuleException(Loc.T("Err.PaymentShort", cash.ShortUsd));
         // Pounds handed back (also the cents of dollar change) must be at the rate the cashier was shown.
@@ -266,46 +310,9 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
                     if (settings.LoyaltyPointValue <= 0) throw new BusinessRuleException(Loc.T("Err.LoyaltyDisabled"));
                     break;
             }
-            sale.Payments.Add(new Payment { Method = p.Method, Amount = amount, Reference = QueryHelpers.Clean(p.Reference) });
+            sale.Payments.Add(new Payment { Method = p.Method, Amount = amount, Tip = Money.Round(p.Tip), Reference = QueryHelpers.Clean(p.Reference) });
         }
-
-        // Points are worked out once over all points payments: rounding each one up separately could need more
-        // points than the customer has (two payments of $0.01 at 3 cents a point would take 2 points, not 1).
-        var pointsValue = nonCash.Where(p => p.Method == PaymentMethod.LoyaltyPoints).Sum(p => Money.Round(p.Amount));
-        if (pointsValue > 0 && customer is not null)
-        {
-            var points = (int)Math.Ceiling(pointsValue / settings.LoyaltyPointValue);
-            if (customer.LoyaltyPoints < points)
-                throw new BusinessRuleException(Loc.T("Err.CustomerPointsOnly", customer.LoyaltyPoints));
-            customer.LoyaltyPoints -= points;
-            sale.LoyaltyPointsRedeemed += points;
-        }
-
-        if (cash.AppliedUsd > 0)
-            sale.Payments.Add(new Payment { Method = PaymentMethod.Cash, Amount = cash.AppliedUsd });
-        if (cash.AppliedFromLbp > 0)
-            sale.Payments.Add(new Payment { Method = PaymentMethod.CashLbp, Amount = cash.AppliedFromLbp });
-
-        sale.CashTendered = tender.Usd;
-        sale.ChangeGiven = cash.ChangeUsd;
-        sale.CashTenderedLbp = tender.Lbp;
-        sale.ChangeGivenLbp = cash.ChangeLbp;
-
-        if (customer is not null)
-        {
-            var earningSpend = sale.Payments
-                .Where(p => EarnsPoints(p.Method))
-                .Sum(p => p.Amount);
-            sale.LoyaltyPointsEarned = (int)Math.Floor(earningSpend * settings.LoyaltyPointsPerUnit);
-            customer.LoyaltyPoints += sale.LoyaltyPointsEarned;
-        }
-    }
-
-    /// <summary>A cart line with its item and options as they are now, and what one costs the customer and the store.</summary>
-    private sealed record PricedLine(CheckoutLine Request, Product Product, List<Modifier> Options, decimal MenuPrice, decimal Cost)
-    {
-        /// <summary>The menu price, or the one typed at the till.</summary>
-        public decimal Charged => Request.UnitPrice is { } typed ? Money.Round(typed) : MenuPrice;
+        return (nonCash.Where(p => p.Method == PaymentMethod.LoyaltyPoints).Sum(p => Money.Round(p.Amount)), cash, tender);
     }
 
     internal static bool IsCash(PaymentMethod method) => method is PaymentMethod.Cash or PaymentMethod.CashLbp;
@@ -360,6 +367,8 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         await using var db = await factory.CreateDbContextAsync(ct);
         var query = Filtered(db, from, to, text, online)
             .Include(s => s.User)
+            .Include(s => s.Server)
+            .Include(s => s.AgeCheckedBy)
             .Include(s => s.Customer)
             .Include(s => s.Payments)
             .AsSplitQuery();
@@ -459,8 +468,15 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         return query;
     }
 
-    /// <summary>Voids a sale that has no returns: restocks items and reverses credit/points.</summary>
-    public async Task VoidSaleAsync(int saleId, int userId, string reason, CancellationToken ct = default)
+    /// <summary>Voids a sale that has no returns: puts items and ingredients back in stock and reverses credit/points.</summary>
+    public Task VoidSaleAsync(int saleId, int userId, string reason, CancellationToken ct = default) =>
+        QueryHelpers.RetryOnTillConflictAsync(async () =>
+        {
+            await VoidOnceAsync(saleId, userId, reason, ct);
+            return true;
+        }, ct);
+
+    private async Task VoidOnceAsync(int saleId, int userId, string reason, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(reason)) throw new BusinessRuleException(Loc.T("Err.VoidReasonRequired"));
 
@@ -471,6 +487,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
 
         var sale = await db.Sales
             .Include(s => s.Lines).ThenInclude(l => l.Product)
+            .Include(s => s.Lines).ThenInclude(l => l.Parts).ThenInclude(p => p.Product)
             .Include(s => s.Payments)
             .Include(s => s.Customer)
             .Include(s => s.Shift)
@@ -487,10 +504,12 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
 
         foreach (var line in sale.Lines)
         {
-            StockLedger.Apply(db, line.Product!, line.Quantity, StockMovementType.Void, userId, sale.ReceiptNumber, "Sale voided");
+            foreach (var product in StockLedger.Contents(line))
+                StockLedger.Apply(db, product, line.Quantity, StockMovementType.Void, userId, sale.ReceiptNumber, "Sale voided");
             // Checked on save, so a return taken at another till meanwhile stops the void.
             db.Entry(line).Property(l => l.ReturnedQuantity).IsModified = true;
         }
+        await IngredientLedger.PutBackAsync(db, sale.ReceiptNumber, StockMovementType.Sale, StockMovementType.Void, userId, "Sale voided", ct);
 
         if (sale.Customer is { } customer)
         {
@@ -503,11 +522,19 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         sale.VoidedAt = DateTime.Now;
         sale.VoidedByUserId = userId;
         sale.VoidReason = reason.Trim();
-        await SaveAsync(db, ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another till sold the same ingredients, or returned or voided this sale: look at it again from the start.
+            throw new TillConflictException(Loc.T("Err.ConcurrentSale"));
+        }
     }
 
     /// <summary>
-    /// Erases a sale for good: its stock goes back on the shelf, store credit and points spent or earned on it are
+    /// Erases a sale for good: its stock goes back on the shelf (ingredients too), store credit and points spent or earned on it are
     /// reversed, and the sale, its lines and payments are removed, so it is gone from history, the shift and reports.
     /// Only while its shift is open and nothing was returned or settled by a delivery company (as for a void). A sale
     /// voided earlier just disappears (its stock and balances were put back by the void). The stock history keeps the
@@ -529,6 +556,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
 
         var sale = await db.Sales
             .Include(s => s.Lines).ThenInclude(l => l.Product)
+            .Include(s => s.Lines).ThenInclude(l => l.Parts).ThenInclude(p => p.Product)
             .Include(s => s.Payments)
             .Include(s => s.Customer)
             .Include(s => s.Shift)
@@ -545,7 +573,9 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         if (sale.Status != SaleStatus.Voided)
         {
             foreach (var line in sale.Lines)
-                StockLedger.Apply(db, line.Product!, line.Quantity, StockMovementType.SaleDeleted, userId, sale.ReceiptNumber, "Sale deleted");
+            foreach (var product in StockLedger.Contents(line))
+                StockLedger.Apply(db, product, line.Quantity, StockMovementType.SaleDeleted, userId, sale.ReceiptNumber, "Sale deleted");
+            await IngredientLedger.PutBackAsync(db, sale.ReceiptNumber, StockMovementType.Sale, StockMovementType.SaleDeleted, userId, "Sale deleted", ct);
             if (sale.Customer is { } customer)
             {
                 customer.StoreCredit += sale.Payments.Where(p => p.Method == PaymentMethod.StoreCredit).Sum(p => p.Amount);
@@ -563,6 +593,11 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             if (row is null) db.AppState.Add(new AppState { Key = key, Value = sale.ReceiptNumber });
             else row.Value = QueryHelpers.Later(row.Value, sale.ReceiptNumber)!;
         }
+
+        // An order paid with it goes too, with its tickets and the record of items taken off it.
+        var tickets = await db.KitchenTickets.Where(t => t.SaleId == saleId).ToListAsync(ct);
+        db.KitchenTickets.RemoveRange(tickets);
+        db.Orders.RemoveRange(await db.Orders.Where(o => o.SaleId == saleId).ToListAsync(ct));
 
         db.Sales.Remove(sale); // its lines and payments go with it
         try
@@ -646,21 +681,6 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             .Include(s => s.Payments.OrderBy(p => p.Id))
             .Include(s => s.Customer)
             .Include(s => s.User)
+            .Include(s => s.Server)
             .AsSplitQuery();
-
-    internal static async Task SaveAsync(PosDbContext db, CancellationToken ct)
-    {
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new BusinessRuleException(Loc.T("Err.ConcurrentSale"));
-        }
-        catch (DbUpdateException ex) when (QueryHelpers.IsUniqueViolation(ex))
-        {
-            throw new BusinessRuleException(Loc.T("Err.ReceiptNumberTaken"));
-        }
-    }
 }

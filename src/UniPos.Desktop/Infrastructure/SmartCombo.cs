@@ -40,6 +40,7 @@ public static class SmartCombo
 
     private static void Attach(ComboBox combo)
     {
+        combo.ApplyTemplate(); // one that loads hidden has none yet
         if (combo.Template.FindName("PART_EditableTextBox", combo) is not TextBox box || box.Tag is "smart") return;
         box.Tag = "smart";
 

@@ -67,6 +67,12 @@ public class ModifierService(IDbContextFactory<PosDbContext> factory)
         entity.IsActive = group.IsActive;
 
         var keep = options.Where(o => o.Id != 0).Select(o => o.Id).ToHashSet();
+        // The cost of an option with a recipe comes from its ingredients.
+        var kept = keep.ToList();
+        var recipes = kept.Count == 0 || !(await FeatureService.ReadAsync(db, null, ct)).Recipes
+            ? new List<RecipeLine>().ToLookup(r => 0)
+            : (await db.RecipeLines.AsNoTracking().Include(r => r.Ingredient).Where(r => r.ModifierId != null && kept.Contains(r.ModifierId.Value)).ToListAsync(ct))
+                .ToLookup(r => r.ModifierId!.Value);
         foreach (var gone in entity.Options.Where(o => !keep.Contains(o.Id)).ToList()) db.Modifiers.Remove(gone);
         foreach (var (incoming, order) in options.Select((o, i) => (o, i)))
         {
@@ -76,7 +82,7 @@ public class ModifierService(IDbContextFactory<PosDbContext> factory)
             if (incoming.Id == 0) entity.Options.Add(option);
             option.Name = incoming.Name.Trim();
             option.Price = Money.Round(incoming.Price);
-            option.Cost = Money.Round(incoming.Cost);
+            option.Cost = incoming.Id != 0 && recipes.Contains(incoming.Id) ? RecipeCosts.Cost(recipes[incoming.Id]) : Money.Round(incoming.Cost);
             option.SoldOut = incoming.SoldOut;
             option.IsActive = incoming.IsActive;
             option.SortOrder = order;

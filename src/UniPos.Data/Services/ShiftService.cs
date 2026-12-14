@@ -1,5 +1,7 @@
 using UniPos.Core;
 using UniPos.Core.Entities;
+using UniPos.Core.Pricing;
+using UniPos.Core.Security;
 using Microsoft.EntityFrameworkCore;
 using UniPos.Core.Localization;
 
@@ -62,6 +64,36 @@ public sealed record ShiftSummary
     public decimal DeliveryCash { get; init; }
     public decimal DeliveryCashLbp { get; init; }
 
+    /// <summary>Tips customers added to card payments in this shift.</summary>
+    public decimal CardTips { get; init; }
+
+    /// <summary>Tips already paid out of the drawer (when the shift was closed).</summary>
+    public decimal TipsPaidOut { get; init; }
+
+    /// <summary>Whose tips those are: each server's share, biggest first.</summary>
+    public IReadOnlyList<NamedAmount> TipsByServer { get; init; } = [];
+
+    /// <summary>
+    /// Tips to take out of the drawer before counting it: closing the shift records them as paid out. Not more than the
+    /// dollars that should be there.
+    /// </summary>
+    public decimal TipsToPayOut { get; init; }
+
+    /// <summary>Tips the drawer didn't have enough dollars for: still owed to the staff.</summary>
+    public decimal TipsOwed => CardTips - TipsPaidOut - TipsToPayOut;
+
+    /// <summary>What the drawer should hold when it is counted: <see cref="ExpectedCash"/> once the tips are out.</summary>
+    public decimal ExpectedAtCount => ExpectedCash - TipsToPayOut;
+
+    /// <summary>Service charge on the shift's sales (part of <see cref="TotalSales"/>).</summary>
+    public decimal ServiceCharges { get; init; }
+
+    /// <summary>Orders still open and unpaid, at any till: now, or when the shift was closed.</summary>
+    public int OpenOrders { get; init; }
+
+    /// <summary>Which ones, oldest first, with what each comes to; while the shift is open and on the report printed as it closes.</summary>
+    public IReadOnlyList<NamedAmount> OpenOrderList { get; init; } = [];
+
     /// <summary>Whether pounds went through this drawer (or LBP is switched on), so LBP lines are worth showing.</summary>
     public bool ShowLbp { get; init; }
 }
@@ -115,6 +147,7 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
         if (shift.Status != ShiftStatus.Open) throw new BusinessRuleException(Loc.T("Err.ShiftAlreadyClosed"));
         if (shift.RunningUserId != userId)
         {
+            await EnsureRunsDrawersAsync(db, userId, ct);
             await EnsureNoOtherDrawerAsync(db, userId, shiftId, ct);
             db.ShiftHandovers.Add(new ShiftHandover { ShiftId = shift.Id, FromUserId = shift.RunningUserId, ToUserId = userId, At = DateTime.Now });
             shift.CurrentUserId = userId;
@@ -132,6 +165,13 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
 
     private static IQueryable<Shift> OpenShifts(PosDbContext db) =>
         db.Shifts.AsNoTracking().Include(s => s.User).Include(s => s.CurrentUser).Where(s => s.Status == ShiftStatus.Open);
+
+    /// <summary>Waiters have no drawer of their own.</summary>
+    private static async Task EnsureRunsDrawersAsync(PosDbContext db, int userId, CancellationToken ct)
+    {
+        var role = await db.Users.Where(u => u.Id == userId).Select(u => (UserRole?)u.Role).FirstOrDefaultAsync(ct);
+        if (role is { } r && !Permissions.Has(r, Permission.TakePayments)) throw new BusinessRuleException(Loc.T("Err.WaitersCantPay"));
+    }
 
     /// <summary>A cashier runs one drawer at a time.</summary>
     private static async Task EnsureNoOtherDrawerAsync(PosDbContext db, int userId, int? exceptShiftId, CancellationToken ct)
@@ -161,6 +201,7 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
     {
         if (openingFloat < 0 || openingFloatLbp < 0) throw new BusinessRuleException(Loc.T("Err.FloatNegative"));
         await using var db = await factory.CreateDbContextAsync(ct);
+        await EnsureRunsDrawersAsync(db, userId, ct);
         await EnsureNoOtherDrawerAsync(db, userId, null, ct);
         if (tillId is not null)
         {
@@ -237,7 +278,16 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
         if (shift.Status != ShiftStatus.Open) throw new BusinessRuleException(Loc.T("Err.ShiftAlreadyClosed"));
 
         var summary = await BuildSummaryAsync(db, shiftId, ct);
-        shift.ExpectedCash = summary.ExpectedCash;
+        if (summary.TipsToPayOut > 0)
+        {
+            db.CashMovements.Add(new CashMovement
+            {
+                ShiftId = shiftId, Type = CashMovementType.PayOut, Amount = summary.TipsToPayOut, IsTipPayout = true,
+                Reason = Loc.T("Shift.TipsReason"), UserId = closedByUserId ?? shift.RunningUserId, CreatedAt = DateTime.Now,
+            });
+        }
+        shift.OpenOrdersAtClose = summary.OpenOrders;
+        shift.ExpectedCash = summary.ExpectedAtCount;
         shift.CountedCash = Money.Round(countedCash);
         shift.ExpectedCashLbp = summary.ExpectedCashLbp;
         // Nothing counted in pounds means none were expected or the drawer has none.
@@ -255,7 +305,7 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
             throw new BusinessRuleException(Loc.T("Err.ShiftChanged")); // closed or taken over at the same moment elsewhere
         }
 
-        return await BuildSummaryAsync(db, shiftId, ct);
+        return await BuildSummaryAsync(db, shiftId, ct) with { OpenOrderList = summary.OpenOrderList }; // for the Z report printed now
     }
 
     public async Task<List<Shift>> GetShiftsAsync(DateTime from, DateTime to, int? userId = null, CancellationToken ct = default)
@@ -283,6 +333,8 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
         var sales = await db.Sales.AsNoTracking()
             .Include(s => s.Lines)
             .Include(s => s.Payments)
+            .Include(s => s.Server)
+            .Include(s => s.User)
             .AsSplitQuery()
             .Where(s => s.ShiftId == shiftId)
             .ToListAsync(ct);
@@ -317,6 +369,14 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
 
         var expected = shift.OpeningFloat + cashSales + deliveryCash + payIns - payOuts - refunds.GetValueOrDefault(RefundMethod.Cash);
         var expectedLbp = shift.OpeningFloatLbp + cashSalesLbp + deliveryCashLbp + payInsLbp - payOutsLbp - refundsLbp;
+
+        var isOpen = shift.Status == ShiftStatus.Open;
+        var cardTips = completed.Sum(s => s.TipTotal);
+        var tipsPaidOut = shift.CashMovements.Where(m => m.IsTipPayout).Sum(m => m.Amount);
+        var tipsToPayOut = isOpen ? Math.Max(0, Math.Min(expected, cardTips - tipsPaidOut)) : 0;
+        var openList = isOpen ? await OpenOrdersAsync(db, shift.TillId, ct) : [];
+        var openOrders = shift.OpenOrdersAtClose ?? openList.Count;
+
         var lbpEnabled = await db.Settings.AsNoTracking().Select(s => s.LbpEnabled).FirstOrDefaultAsync(ct);
         var showLbp = lbpEnabled || shift.OpeningFloatLbp != 0 || cashSalesLbp != 0 || refundsLbp != 0 || deliveryCashLbp != 0
                       || payInsLbp != 0 || payOutsLbp != 0 || shift.CountedCashLbp is not null;
@@ -345,6 +405,16 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
             Refunds = refunds,
             TotalRefunds = returns.Sum(r => r.TotalRefund),
             PayIns = payIns,
+            CardTips = cardTips,
+            TipsPaidOut = tipsPaidOut,
+            TipsByServer = completed.Where(s => s.TipTotal > 0)
+                .GroupBy(s => s.ServerId ?? s.UserId)
+                .Select(g => new NamedAmount((g.First().Server ?? g.First().User)?.FullName ?? "?", 0, g.Sum(s => s.TipTotal), g.Count()))
+                .OrderByDescending(t => t.Amount).ToList(),
+            TipsToPayOut = tipsToPayOut,
+            ServiceCharges = completed.Sum(s => s.ServiceCharge),
+            OpenOrders = openOrders,
+            OpenOrderList = openList,
             PayOuts = payOuts,
             ExpectedCash = shift.Status == ShiftStatus.Closed ? shift.ExpectedCash : expected,
             CountedCash = shift.CountedCash,
@@ -361,6 +431,16 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
             CountedCashLbp = shift.CountedCashLbp,
             ShowLbp = showLbp,
         };
+    }
+
+    private static async Task<List<NamedAmount>> OpenOrdersAsync(PosDbContext db, string? tillId, CancellationToken ct)
+    {
+        var orders = await db.Orders.AsNoTracking().Include(o => o.Lines).Where(o => o.Status == OrderStatus.Open)
+            .OrderBy(o => o.OpenedAt).ThenBy(o => o.Id).ToListAsync(ct);
+        if (orders.Count == 0) return [];
+        var settings = await db.Settings.AsNoTracking().OrderBy(s => s.Id).FirstOrDefaultAsync(ct) ?? new StoreSettings();
+        var features = await FeatureService.ReadAsync(db, tillId, ct);
+        return orders.Select(o => new NamedAmount(o.Label, o.ItemCount, OrderPricing.Totals(o, settings, features).Total)).ToList();
     }
 
     private static decimal RoundLbp(decimal amount) => Math.Round(amount, 0, MidpointRounding.AwayFromZero);

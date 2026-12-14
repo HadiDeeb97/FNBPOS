@@ -36,6 +36,12 @@ public sealed class TestDatabase : IAsyncDisposable
     public FeatureService Features { get; }
     public ModifierService Modifiers { get; }
     public KitchenService Kitchen { get; }
+    public OrderService Orders { get; }
+    public FloorPlanService Floor { get; }
+    public TimeRuleService TimeRules { get; }
+    public IngredientService Ingredients { get; }
+    public RecipeService Recipes { get; }
+    public WasteService Waste { get; }
 
     public User Admin { get; private set; } = null!;
     public User Cashier { get; private set; } = null!;
@@ -63,6 +69,12 @@ public sealed class TestDatabase : IAsyncDisposable
         Features = new FeatureService(Factory, Deliveries);
         Modifiers = new ModifierService(Factory);
         Kitchen = new KitchenService(Factory);
+        Orders = new OrderService(Factory);
+        Floor = new FloorPlanService(Factory);
+        TimeRules = new TimeRuleService(Factory);
+        Ingredients = new IngredientService(Factory);
+        Recipes = new RecipeService(Factory);
+        Waste = new WasteService(Factory);
     }
 
     public static async Task<TestDatabase> CreateAsync(Action<StoreSettings>? configure = null)
@@ -76,6 +88,7 @@ public sealed class TestDatabase : IAsyncDisposable
         settings.LoyaltyPointsPerUnit = 1m;
         settings.LoyaltyPointValue = 0.10m;
         settings.MaxCashierDiscountPercent = 10m;
+        settings.ServiceChargePercent = 0m; // tests about it set their own
         configure?.Invoke(settings);
         await db.Settings.SaveAsync(settings);
 

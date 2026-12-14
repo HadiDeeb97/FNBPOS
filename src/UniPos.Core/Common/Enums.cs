@@ -5,6 +5,9 @@ public enum UserRole
     Cashier = 0,
     Manager = 1,
     Admin = 2,
+
+    /// <summary>Takes orders and prints bills; someone else takes the payment.</summary>
+    Waiter = 3,
 }
 
 public enum SaleStatus
@@ -90,6 +93,34 @@ public enum StockMovementType
 
     /// <summary>Put back when a sale was deleted for good.</summary>
     SaleDeleted = 10,
+
+    /// <summary>Thrown away (<see cref="Entities.WasteEntry"/>), or put back when the entry was a mistake.</summary>
+    Waste = 11,
+}
+
+/// <summary>What an ingredient is counted in. Larger amounts are shown and typed as kilograms and litres.</summary>
+public enum IngredientUnit
+{
+    Gram = 0,
+    Millilitre = 1,
+    Piece = 2,
+}
+
+/// <summary>Why something was thrown away.</summary>
+public enum WasteReason
+{
+    Expired = 0,
+
+    /// <summary>Burnt, or made wrong.</summary>
+    Mistake = 1,
+    Dropped = 2,
+
+    /// <summary>The guest sent it back.</summary>
+    SentBack = 3,
+
+    /// <summary>Eaten by the staff: not thrown away, but not sold either.</summary>
+    StaffMeal = 4,
+    Other = 5,
 }
 
 public enum PurchaseOrderStatus
@@ -148,6 +179,74 @@ public enum OrderType
 
     /// <summary>An online order taken for delivery.</summary>
     Delivery = 2,
+}
+
+/// <summary>What a <see cref="Entities.TimeRule"/> does while it runs.</summary>
+public enum TimeRuleKind
+{
+    PercentOff = 0,
+    FixedPrice = 1,
+
+    /// <summary>Its items are only on the menu at these times (breakfast); the price stays the same.</summary>
+    OnlyThen = 2,
+}
+
+[Flags]
+public enum WeekDays
+{
+    None = 0,
+    Monday = 1,
+    Tuesday = 2,
+    Wednesday = 4,
+    Thursday = 8,
+    Friday = 16,
+    Saturday = 32,
+    Sunday = 64,
+    All = 127,
+}
+
+public enum OrderStatus
+{
+    Open = 0,
+
+    /// <summary>Paid: it became a sale.</summary>
+    Paid = 1,
+    Cancelled = 2,
+
+    /// <summary>Joined to another table's order, which has its items now.</summary>
+    Merged = 3,
+}
+
+/// <summary>When in the meal an item is served.</summary>
+public enum Course
+{
+    /// <summary>Whenever it is ready (drinks, or a place that doesn't serve in courses).</summary>
+    None = 0,
+    Starter = 1,
+    Main = 2,
+    Dessert = 3,
+}
+
+public enum TableShape
+{
+    Square = 0,
+    Round = 1,
+}
+
+/// <summary>What a kitchen ticket tells the station.</summary>
+public enum TicketKind
+{
+    /// <summary>Make these items.</summary>
+    Order = 0,
+
+    /// <summary>Don't make these items: they were taken off the order.</summary>
+    Void = 1,
+
+    /// <summary>The order sits at another table now; what was sent before goes there.</summary>
+    Moved = 2,
+
+    /// <summary>Make these items now: they were on hold until the table was ready for them.</summary>
+    Fire = 3,
 }
 
 /// <summary>Where a sale came from.</summary>

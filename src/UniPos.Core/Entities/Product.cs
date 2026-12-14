@@ -22,7 +22,11 @@ public class Product : Entity
     /// <summary>Price before any options.</summary>
     public decimal Price { get; set; }
 
-    /// <summary>Cost of one, before any options.</summary>
+    /// <summary>The price for takeaway and for delivery, where prices by order type are on; null: the same <see cref="Price"/>.</summary>
+    public decimal? TakeawayPrice { get; set; }
+    public decimal? DeliveryPrice { get; set; }
+
+    /// <summary>Cost of one, before any options. A combo has none of its own: it costs what is picked in it.</summary>
     public decimal Cost { get; set; }
 
     /// <summary>Short code typed at the till or printed on reports ("101"); made automatically when left empty.</summary>
@@ -42,6 +46,14 @@ public class Product : Entity
 
     public int StockQuantity { get; set; }
     public int ReorderLevel { get; set; } = 2;
+
+    /// <summary>Alcohol or tobacco: the till asks the customer's age. Also when its category is marked (<see cref="Category.AgeRestricted"/>).</summary>
+    public bool AgeRestricted { get; set; }
+
+    /// <summary>A combo at one price: the cashier picks one item for each of its <see cref="ComboParts"/>.</summary>
+    public bool IsCombo { get; set; }
+
+    public List<ComboPart> ComboParts { get; set; } = [];
 
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.Now;

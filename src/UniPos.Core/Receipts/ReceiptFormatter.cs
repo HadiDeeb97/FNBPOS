@@ -27,6 +27,7 @@ public static class ReceiptFormatter
 
         lines.Add(rule);
         lines.Add(Center(doc.Title.ToUpperInvariant(), width));
+        if (!string.IsNullOrWhiteSpace(doc.Notice)) lines.Add(Center(doc.Notice, width));
         if (doc.IsCopy) lines.Add(Center(R("Receipt.Copy"), width));
         if (doc.OrderNumber is { } order)
         {
@@ -34,9 +35,12 @@ public static class ReceiptFormatter
             lines.Add(Center(Loc.Format(doc.Language, "Ticket.Order", order), width));
         }
         lines.Add(rule);
-        lines.Add(Pair(R("Receipt.No"), doc.Number, width));
+        if (doc.Number.Length > 0) lines.Add(Pair(R("Receipt.No"), doc.Number, width));
+        if (!string.IsNullOrWhiteSpace(doc.OrderName)) lines.Add(Pair(R("Receipt.OrderName"), doc.OrderName, width));
         lines.Add(Pair(R("Receipt.Date"), DateText.DateTime(doc.Date), width));
-        lines.Add(Pair(R("Receipt.Cashier"), doc.Cashier, width));
+        if (doc.Cashier.Length > 0) lines.Add(Pair(R("Receipt.Cashier"), doc.Cashier, width));
+        if (!string.IsNullOrWhiteSpace(doc.ServerName)) lines.Add(Pair(R("Receipt.Server"), doc.ServerName, width));
+        if (doc.Guests is { } guests) lines.Add(Pair(R("Receipt.Guests"), guests.ToString(), width));
         if (!string.IsNullOrWhiteSpace(doc.Customer)) lines.Add(Pair(R("Receipt.Customer"), doc.Customer, width));
         if (!string.IsNullOrWhiteSpace(doc.Reference)) lines.Add(Pair(R("Receipt.Ref"), doc.Reference, width));
         lines.Add(rule);
@@ -48,12 +52,15 @@ public static class ReceiptFormatter
             if (!string.IsNullOrWhiteSpace(item.Detail))
                 foreach (var l in Wrap(item.Detail, width - 2)) lines.Add("  " + l);
             lines.Add(Pair($"  {item.Quantity} x {M(item.UnitPrice)}", M(item.Total), width));
+            if (item.RegularPrice is { } regular)
+                foreach (var l in Wrap(Loc.Format(doc.Language, "Receipt.Deal", item.DealName, M(regular), M((regular - item.UnitPrice) * item.Quantity)), width - 2)) lines.Add("  " + l);
             if (item.Discount != 0) lines.Add(Pair("  " + R("Receipt.Discount"), M(-item.Discount), width));
         }
 
         lines.Add(rule);
         lines.Add(Pair(R("Receipt.Subtotal"), M(doc.Subtotal), width));
         if (doc.Discount != 0) lines.Add(Pair(R("Receipt.Discount"), M(-doc.Discount), width));
+        if (doc.ServiceCharge != 0) lines.Add(Pair(Loc.Format(doc.Language, "Receipt.Service", doc.ServiceChargePercent), M(doc.ServiceCharge), width));
         var taxLabel = Loc.Format(doc.Language, doc.PricesIncludeTax ? "Receipt.TaxIncluded" : "Receipt.Tax", doc.TaxRate);
         lines.Add(Pair(taxLabel, M(doc.Tax), width));
         if (doc.DeliveryFee != 0) lines.Add(Pair(R("Receipt.Delivery"), M(doc.DeliveryFee), width));

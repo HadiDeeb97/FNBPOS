@@ -35,7 +35,6 @@
   "History.SummaryReturns": "المرتجعات",
   "History.SummarySales": "المبيعات",
   "History.SummaryVoided": "الملغاة",
-  "History.Variant": "الخيار",
   "History.VoidPrompt": "لماذا يتم إلغاء العملية {0}؟\nستُعاد البضاعة إلى المخزون وتُعكس أرصدة الزبون.",
   "History.VoidSale": "إلغاء البيع",
   "History.Voided": "تم إلغاء العملية {0}.",

@@ -17,6 +17,9 @@ public class SaleReturn : Entity
     public int? ShiftId { get; set; }
 
     public decimal TotalRefund { get; set; }
+
+    /// <summary>The part of <see cref="TotalRefund"/> that is service charge (tax included), in proportion to the items refunded.</summary>
+    public decimal ServiceChargeRefund { get; set; }
     public decimal TaxRefund { get; set; }
 
     /// <summary>LBP per dollar used for any part paid out in pounds; 0 when none was.</summary>

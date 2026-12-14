@@ -8,7 +8,8 @@ namespace UniPos.Data.Services;
 public class QueryWarmUp(
     ProductService products, InventoryService inventory, CustomerService customers, SalesService sales,
     ReturnService returns, ReportService reports, CategoryService categories, SupplierService suppliers,
-    ShiftService shifts, PurchaseOrderService purchaseOrders, BackupService backups, DeliveryService deliveries)
+    ShiftService shifts, PurchaseOrderService purchaseOrders, BackupService backups, DeliveryService deliveries,
+    OrderService orders, FloorPlanService floor, TimeRuleService timeRules, IngredientService ingredients, RecipeService recipes, WasteService waste)
 {
     public async Task RunAsync(CancellationToken ct = default)
     {
@@ -28,6 +29,9 @@ public class QueryWarmUp(
             () => customers.SearchAsync("70000000", ct: ct), // phone-number shape
             () => customers.GetRegionsAsync(ct),
             () => sales.GetHeldAsync(ct),
+            () => orders.GetOpenAsync(ct: ct),
+            () => floor.GetAreasAsync(ct),
+            () => timeRules.GetActiveAsync(ct),
             () => sales.SearchAsync(today, tomorrow, ct: ct),
             () => sales.SearchAsync(today, tomorrow, "~", ct: ct),
             () => sales.SearchAsync(today, tomorrow, "70000000", ct: ct),
@@ -41,6 +45,9 @@ public class QueryWarmUp(
             () => shifts.GetShiftsAsync(today, tomorrow, ct: ct),
             () => inventory.GetStockAsync(ct: ct),
             () => inventory.GetStockAsync("~", ct: ct),
+            () => ingredients.GetAsync(ct: ct),
+            () => recipes.GetAllAsync(ct),
+            () => waste.GetAsync(today, tomorrow, ct),
             () => reports.GetInventoryValuationAsync(ct),
             () => reports.GetSalesReportAsync(today, tomorrow, ct),
             () => reports.GetStockAlertsAsync(today, tomorrow, ct),

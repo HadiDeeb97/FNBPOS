@@ -30,14 +30,13 @@
 | Disk           | 1 GB free                  | SSD                        |
 | Network        | Same network as the main PC (**wired** network recommended; Wi-Fi works but can drop) |
 
-The main PC must stay on while the other tills are working, and its firewall must allow SQL Server (see "Several
-tills" in README.md).
+The main PC must stay on while the other tills are working, and its firewall must allow SQL Server (see section 6).
 
 ### Software
 
 * **.NET is not needed**: the published app includes it.
 * **SQL Server 2022 Express** (free): see step 2. Express stores up to 10 GB per database, which is many years of
-  sales for a clothing store.
+  sales for a busy restaurant.
 * **No internet needed** to run the POS. The license and the trial work offline. Internet is only used to send you
   the PC ID and receive the license key.
 
@@ -45,11 +44,12 @@ tills" in README.md).
 
 | Device                 | What works                                                                                   |
 |------------------------|----------------------------------------------------------------------------------------------|
-| Barcode scanner        | Any USB or Bluetooth scanner in keyboard mode that sends Enter after each scan               |
 | Receipt printer        | Any printer with a Windows driver; 80 mm (receipt width 42) or 58 mm (width 32) thermal paper |
+| Kitchen and bar printers | The same kind of printer, one per station. A network printer (or one shared in Windows) that every till can reach is best |
 | Cash drawer            | A drawer plugged into the receipt printer's drawer port (RJ11/RJ12), opened by the POS        |
 | Customer display       | A second monitor (HDMI/VGA/DisplayPort), set to "Extend these displays" in Windows            |
-| Label printer          | A label printer with a Windows driver, or an office printer with A4 label sheets             |
+| Barcode scanner        | Any USB or Bluetooth scanner in keyboard mode that sends Enter after each scan (cans, bottles, snacks) |
+| Touch screen           | Any Windows touch screen, 1366 × 768 or more                                                 |
 | Backup disk            | A USB disk or a second drive for backup copies (a backup on the same disk doesn't survive a dead disk) |
 
 ## 1. Build a release (on your PC)
@@ -70,7 +70,7 @@ Keep notes out of this file (put commands in this guide instead).
 
 **Every release:**
 1. Pull `main`.
-2. Raise `<Version>` in `Directory.Build.props` (e.g. `1.0.0` → `1.1.0`). On any PC, right-click `UniPOS.exe`
+2. Check `<Version>` in `Directory.Build.props`: every change raises it. On any PC, right-click `UniPOS.exe`
    → **Properties → Details** shows it, so you can check every till runs the same version.
 3. In a terminal in the project folder (Visual Studio: **View → Terminal**):
 
@@ -81,8 +81,8 @@ dotnet publish src/UniPos.Desktop -c Release -r win-x64 --self-contained -p:Publ
 The `publish` folder holds `UniPOS.exe` and `appsettings.json` (the `.pdb` files are only for diagnosing
 crashes; they can be left out). The customer's PC doesn't need .NET.
 
-A release build starts a **new customer with an empty database** (no demo products, customers or demo users). For a
-demo PC only, add `"SeedDemoData": true` under `"Pos"` in `publish\appsettings.json` before the first start.
+A release build starts a **new customer with an empty database** (no demo items, customers or users); the setup screen can
+add a sample menu to start from. For a demo PC only, add `"SeedDemoData": true` under `"Pos"` in `publish\appsettings.json` before the first start.
 
 Before giving a new version to shops, install it once on a spare PC and go through the checks in section 4.
 
@@ -97,18 +97,38 @@ Before giving a new version to shops, install it once on a spare PC and go throu
 4. **License:** without a key the app runs a **7-day free trial** (orange banner with the days left and your contact).
    To license it, the customer clicks **Enter new license key**, copies **this PC's ID** and sends it to you; make the
    key in License Maker and send it back.
-5. Set up the shop: **Settings** (store name, address, phone, tax number, tax rate 11% or 0, currency, LBP rate,
-   receipt and label printers, backup folder), **Users** (cashiers, managers), then categories, suppliers, products
-   and delivery companies.
+5. **Set up your store:** this screen opens the first time the admin signs in. Type the store's name, choose **what kind of place
+   it is** (it decides which features start switched on), the tax rate (11% or 0) and the pound rate, and tick the sample menu
+   if it helps to start from one.
+6. Go through the checklist below.
+
+### Setting up, in this order
+
+Skip what the place doesn't use. A page that isn't in the side menu is switched off in **Settings → Features**.
+
+| Page | What to do |
+|---|---|
+| **Settings → Features** | Check the switches with the owner: open orders, tables, service charge, card tips, combos, happy hour, recipes... |
+| **Settings** | Address, phone and tax number for the receipts; tax included in the prices or added; the service charge (10% at first, only for eating in); backup folder |
+| **Settings → Printers** | This PC's receipt printer, and its cash drawer |
+| **Settings → Kitchen and bar printers** | One line per station (Kitchen, Bar, Drinks...) with its printer. All tills use it; a till that prints elsewhere chooses its own |
+| **Categories**, then **Modifiers** | The groups of the menu; then the questions asked when ordering (size, milk, extras, "no onions") |
+| **Menu** | Each item with its price, its station and its options. Tick *Count in stock* only for cans, bottles and snacks |
+| **Tables** | **Edit floor plan**: the areas, and the tables with their seats |
+| **Happy hour** | Cheaper hours, and menus served only at certain hours |
+| **Ingredients**, then **Recipes** | What the kitchen buys and what a pack costs; then what one of each item uses |
+| **Suppliers**; **Deliveries → Companies & drivers** | Who sells to the place, and who delivers for it |
+| **Users** | Managers, cashiers and waiters. Give each a PIN to switch quickly on a shared till |
 
 **Several tills:** install SQL Server Express on one PC only and point the other tills at it. See section 6 below.
 
 ## 3. Updating a customer
 
 Build a new `publish` folder and replace every file on the customer's PC **except `appsettings.json`**. On the next
-start the app backs up the database and upgrades it. The license stays (it's kept in `C:\ProgramData\UniPOS`).
+start the app backs up the database and upgrades it. With several tills, close the app on all of them first and start the
+main PC first; every till must run the same version. The license stays (it's kept in `C:\ProgramData\UniPOS`).
 
-## 4. Check before handing over (about 10 minutes per shop)
+## 4. Check before handing over (about 15 minutes)
 
 What depends on the shop's own PC and devices can only be tested there. Sign in as admin and go through this once:
 
@@ -118,15 +138,19 @@ What depends on the shop's own PC and devices can only be tested there. Sign in 
 3. **Settings → Backup:** set the backup folder (ideally another drive or a USB disk), click **Back up now**, then
    double-click the backup in the list: Explorer opens with the file.
 4. **Cash drawer:** open a shift with a float.
-5. **Register:** scan (or search) an item, take **cash** with change, and check the receipt prints and the drawer opens.
-   Do a second sale paid by **card**. With a customer display, check the customer sees the items, the total and the
-   change, and that scanning keeps working on the till.
-6. **Returns:** return one item of the first sale (refund cash).
-7. **Sales history:** both sales are there, the first shows the return.
-8. **Cash drawer:** count and close the shift; the Z report prints and the expected cash is right.
-9. **Reports:** today's figures match the two sales and the return.
-10. The test sales stay in the history and today's report. To leave fewer, void the card sale in **Sales history**
-    *before* step 8 (a sale can only be voided while its shift is open, and not once items were returned).
+5. **Register:** sell an item with options and a note for the kitchen, take **cash** with change. Check that the receipt
+   prints, the drawer opens, and **each station prints its own ticket**. Do a second sale paid by **card**.
+   With a customer display, check that the customer sees the items, the total and the change.
+6. **A printer that is off:** switch a kitchen printer off and sell something it makes. The till says the ticket didn't print;
+   switch the printer on again and press **Print all waiting** on the **Kitchen tickets** page.
+7. **Open order** (if used): seat a table or keep an order open, add a second round, print the bill, then pay it. Check the
+   service charge is on it when people eat in. On another till, the order shows while it is open.
+8. **Refunds:** refund one item of the first sale in cash.
+9. **Sales history:** the sales are there, and the first shows the refund.
+10. **Cash drawer:** count and close the shift; the Z report prints and the expected cash is right.
+11. **Reports:** today's figures match the sales and the refund.
+12. The test sales stay in the history and in today's report. To leave none, **delete** them in **Sales history** *before* step 10
+    (only while their shift is open, and not once something was refunded).
 
 If anything fails, `%LocalAppData%\UniPOS\startup-errors.log` (start-up problems) and `slow-searches.log`
 (slow searches) in the same folder help find out why (type `%LocalAppData%\UniPOS` in Explorer's address bar).
@@ -150,7 +174,7 @@ account. Only licensed shops can turn it on.
    **Set up**. The POS:
    - creates the database
    - publishes the website
-   - shows its link, like `https://unipos-reports.rami-boutique-4821.workers.dev`
+   - shows its link, like `https://unipos-reports.ramis-kitchen-4821.workers.dev`
 
    A brand-new address can take a few minutes to start working.
 4. **On the owner's phone:** open the link and sign in with their **POS username and password**. In the browser menu,
@@ -175,14 +199,17 @@ Good to know:
   in Google Search Console and request a review. The steps are in that box's hint and in `cloud/reports-worker/README.md`.
 - **Free limits:** a shop uses only a few percent of Cloudflare's free daily limits, and the POS has its own daily caps.
   If a limit were ever reached, nothing is charged: sending pauses until midnight UTC and Settings says so.
-- **What is sent:** report totals, product and category names, cashier names, and drawer counts.
-  **Never sent:** customer names or phone numbers, and passwords. For each account the POS sends only a one-way
-  fingerprint of the password.
+- **What is sent:** report totals, the names of items, ingredients, tables and staff, the reasons typed for refunds and for items
+  taken off orders, orders open now (by table or number), and drawer counts.
+  **Never sent:** customer names or phone numbers, the names given to open orders, and passwords. For each account the POS
+  sends only a one-way fingerprint of the password.
+- **After an update** that changes what the website shows, the past days are sent again by themselves: it can take half an hour
+  until all of them have the new figures.
 
 ## 6. Several tills sharing one database
 
 The **main PC** keeps the database (SQL Server Express). Every **other till** gets only the POS and connects to the
-main PC over the shop's network. All tills share products, stock, sales, customers and users in real time.
+main PC over the shop's network. All tills share the menu, stock, open orders, tables, sales, customers and users in real time.
 
 ### On the main PC (once)
 
@@ -219,11 +246,13 @@ main PC over the shop's network. All tills share products, stock, sales, custome
    ```
 3. Start `UniPOS.exe` and sign in with the **same users** as on the main PC.
 4. **License the till:** each PC needs its own key, because keys are tied to the PC. It starts a trial; send yourself its PC ID and make a key in License Maker.
-5. **Set the till's own settings** in Settings: receipt and label printers, cash drawer, customer display, text size and font.
+5. **Set the till's own settings** in Settings: receipt printer, cash drawer, customer display, text size and font. If it can't reach
+   a station's printer, or prints it elsewhere, choose the printer under **Kitchen and bar printers → Printer on this PC**.
+   A till that shouldn't take online orders or ask "eat in or takeaway" can switch that off for itself under **Features**.
 
 ### Good to know
 
-- **Shared settings:** store name, tax, LBP rate, products, customers and users are shared by every till. Printers, drawer, screen and font are per PC.
+- **Shared settings:** store name, tax, LBP rate, features, menu, station printers, customers and users are shared by every till. Receipt printer, drawer, screen and font are per PC.
 - **Drawers:** each till has its own drawer and shift. Reports and sales history show every till together.
 - **The main PC must stay on** while the other tills work. A **wired** network is more reliable than Wi-Fi.
 - **Backups** are written to a folder on the **main PC**, whichever till starts them.

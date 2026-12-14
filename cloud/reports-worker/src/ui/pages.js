@@ -66,16 +66,16 @@ function sortTable(ctx, id, columns, rows, defaultKey, defaultDesc = true) {
     h("tbody", null, sorted.map((r, i) => h("tr", null, columns.map((c) => h("td", { class: c.end ? "end" : null }, c.render(r, i))))))));
 }
 
-function nameRows(list, { meta, amount = (r) => f.money(r.amount), limit } = {}) {
+function nameRows(list, { meta, amount = (r) => f.money(r.amount), barBy = (r) => r.amount, limit } = {}) {
   const rows = (list ?? []).slice(0, limit ?? 99);
   if (!rows.length) return h("div", { class: "empty" }, t("nothing"));
-  const max = Math.max(...rows.map((r) => Math.abs(Number(r.amount ?? 0))), 0) || 1;
+  const max = Math.max(...rows.map((r) => Math.abs(Number(barBy(r) ?? 0))), 0) || 1;
   return h("div", { class: "rows" }, rows.map((r) =>
     h("div", { class: "row" },
       h("span", { class: "name", title: r.name }, bdi(r.name)),
       h("span", { class: "num", style: "font-weight:600" }, amount(r)),
       meta ? h("span", { class: "meta" }, meta(r)) : null,
-      shareBar(Math.abs(Number(r.amount ?? 0)) / max))));
+      shareBar(Math.abs(Number(barBy(r) ?? 0)) / max))));
 }
 
 const pcsMeta = (r) => [r.qty ? t("pieces", f.number(r.qty)) : null, r.share ? f.percent(r.share) : null].filter(Boolean).join(" · ");
@@ -194,7 +194,14 @@ const overview = {
       card({ title: t("insights"), sub: null },
         notes.length ? h("div", { class: "insights" }, notes.map(([tone, ic, text]) =>
           h("div", { class: `insight ${tone}` }, h("span", { class: "ic" }, icon(ic, 16)), h("span", null, text)))) : h("div", { class: "empty" }, t("nothing"))),
-      card({ title: t("openDrawers"), actions: [h("a", { class: "chip-btn", href: "#drawers" }, t("seeAll"))] }, drawerList(live, true))));
+      card({ title: t("openDrawers"), actions: [h("a", { class: "chip-btn", href: "#drawers" }, t("seeAll"))] }, drawerList(live))));
+
+    // Orders waiting to be paid (nothing where everyone pays at the counter).
+    const open = live?.openOrders;
+    if (open) {
+      nodes.push(card({ title: t("openOrders"), sub: open.count ? [t("openOrdersSub", f.number(open.count), f.money(open.total)), open.guests ? t("guestsN", f.number(open.guests)) : null].filter(Boolean).join(" · ") : null },
+        openOrdersTable(ctx, open.orders ?? [])));
+    }
 
     nodes.push(h("div", { class: "grid g-2" },
       card({ title: t("recentSales"), actions: [h("a", { class: "chip-btn", href: "#sales" }, t("seeAll"))] }, salesFeed(ctx, (live?.recentSales ?? []).slice(0, 6))),
@@ -203,14 +210,27 @@ const overview = {
   },
 };
 
-function drawerList(live, compact) {
+function openOrdersTable(ctx, orders) {
+  if (!orders.length) return h("div", { class: "empty" }, t("noOpenOrders"));
+  return sortTable(ctx, "open", [
+    // Only a table's name is sent: an order kept under a name is often called after the customer.
+    { key: "name", label: t("order"), value: (r) => r.table ?? "", render: (r) => [h("strong", null, bdi(r.table ?? (r.number ? `#${r.number}` : r.type))), r.billPrinted ? [" ", h("span", { class: "tag warn" }, t("billPrinted"))] : null] },
+    { key: "server", label: t("server"), value: (r) => r.server ?? "", render: (r) => bdi(r.server ?? "–") },
+    { key: "since", label: t("since"), value: (r) => r.openedAt, render: (r) => h("span", { class: "num" }, f.duration(r.openedAt)) },
+    { key: "guests", label: t("guests"), end: true, value: (r) => r.guests, render: (r) => h("span", { class: "num" }, r.guests ? f.number(r.guests) : "–") },
+    { key: "items", label: t("items"), end: true, value: (r) => r.items, render: (r) => h("span", { class: "num" }, f.number(r.items)) },
+    { key: "total", label: t("total"), end: true, value: (r) => r.total, render: (r) => h("span", { class: "num", style: "font-weight:600" }, f.money(r.total)) },
+  ], orders, "since", false);
+}
+
+function drawerList(live) {
   const drawers = live?.openDrawers ?? [];
   if (!drawers.length) return h("div", { class: "empty" }, t("noOpenDrawers"));
   const showLbp = drawers.some((d) => d.expectedCashLbp);
   return h("div", { class: "rows" }, drawers.map((d) => h("div", { class: "row" },
     h("span", { class: "name" }, bdi(d.till ? `${d.till} · ${d.cashier}` : d.cashier)),
     h("span", { class: "num", style: "font-weight:600" }, f.money(d.expectedCash)),
-    h("span", { class: "meta" }, `${t("openFor", f.duration(d.openedAt))} · ${f.number(d.sales)}×${compact ? "" : ""}`),
+    h("span", { class: "meta" }, `${t("openFor", f.duration(d.openedAt))} · ${f.number(d.sales)}×`),
     showLbp ? h("span", { class: "meta num end" }, f.lbp(d.expectedCashLbp)) : null)));
 }
 
@@ -220,19 +240,19 @@ function salesFeed(ctx, sales) {
     h("span", { class: "feed-ic" }, icon(s.channel ? "globe" : "sales", 17)),
     h("span", { class: "feed-main" },
       h("strong", null, bdi(s.receipt), " ", s.status === "voided" ? h("span", { class: "tag bad" }, t("voidedTag")) : null, s.channel ? [" ", h("span", { class: "tag" }, bdi(s.channel))] : null),
-      h("span", null, [f.when(s.time), s.cashier, s.items ? t("pieces", f.number(s.items)) : null].filter(Boolean).join(" · "))),
+      h("span", null, [f.when(s.time), s.table ?? (s.channel ? null : s.type), s.cashier, s.items ? t("pieces", f.number(s.items)) : null].filter(Boolean).join(" · "))),
     h("span", { class: `feed-amt num ${s.status === "voided" ? "muted" : ""}` }, f.money(s.total)))));
 }
 
 function saleSheet(ctx, s) {
   ctx.openSheet(h("div", null,
     h("div", { class: "card-head" },
-      h("div", { class: "t" }, h("h2", { style: "font-size:18px" }, t("saleDetails", s.receipt)), h("div", { class: "s" }, [f.when(s.time), s.cashier, s.channel ?? t("inStore")].filter(Boolean).join(" · "))),
+      h("div", { class: "t" }, h("h2", { style: "font-size:18px" }, t("saleDetails", s.receipt)), h("div", { class: "s" }, [f.when(s.time), s.cashier, s.channel ?? t("inStore"), s.type, s.table].filter(Boolean).join(" · "))),
       h("button", { class: "icon-btn", type: "button", "aria-label": "close", onclick: ctx.closeSheet }, icon("close", 16))),
     s.status === "voided" ? h("div", { class: "banner", style: "margin-bottom:8px" }, icon("alert", 16), t("voidedTag")) : null,
     h("div", { class: "detail-lines" }, (s.lines ?? []).map((l) => h("div", { class: "detail-line" },
       h("span", { class: "q num" }, `${l.qty}×`),
-      h("span", { class: "n" }, bdi(l.product), l.variant ? h("span", null, bdi(l.variant)) : null),
+      h("span", { class: "n" }, bdi(l.product), l.options ? h("span", null, bdi(l.options)) : null),
       h("strong", { class: "num" }, f.money(l.amount))))),
     h("div", { class: "detail-total" }, h("span", null, t("total")), h("span", { class: "num" }, f.money(s.total)))));
 }
@@ -307,10 +327,12 @@ const analytics = {
       }
     }
 
-    nodes.push(h("div", { class: "grid g-2" },
-      card({ title: t("payments") }, donut({ rows: doc.payments, centerLabel: t("totalSales") })),
-      multiDay ? card({ title: t("channels") }, donut({ rows: doc.channels, centerLabel: t("transactions"), center: f.number(s.transactions) })) : summary));
-    if (!multiDay && doc.channels?.length > 1) nodes.push(card({ title: t("channels") }, donut({ rows: doc.channels })));
+    // A split with one part says nothing: shown only when there is something to compare.
+    const splits = [card({ title: t("payments") }, donut({ rows: doc.payments, centerLabel: t("totalSales") }))];
+    if (doc.orderTypes?.length > 1) splits.push(card({ title: t("orderTypes") }, donut({ rows: doc.orderTypes, centerLabel: t("transactions"), center: f.number(s.transactions) })));
+    if (doc.channels?.length > 1) splits.push(card({ title: t("channels") }, donut({ rows: doc.channels, centerLabel: t("transactions"), center: f.number(s.transactions) })));
+    if (!multiDay) splits.push(summary);
+    nodes.push(h("div", { class: `grid ${splits.length === 3 ? "g-3" : splits.length === 1 ? "" : "g-2"}` }, splits));
 
     // Categories and products.
     const cats = doc.categories ?? [];
@@ -338,6 +360,24 @@ const analytics = {
         state.compare ? { key: "trend", label: t("trendCol"), end: true, value: (r) => (r.previousAmount ? (r.amount - r.previousAmount) / Math.abs(r.previousAmount) : Infinity), render: (r) => trendBadge(r.amount, r.previousAmount) } : null,
       ].filter(Boolean), products, "qty") : h("div", { class: "empty" }, t("nothing"))));
 
+    // Options and combos: what people add to the items, and what they pick.
+    const combos = doc.combos ?? [];
+    if (doc.options?.length || combos.length) {
+      nodes.push(h("div", { class: `grid ${doc.options?.length && combos.length ? "g-2" : ""}` },
+        doc.options?.length ? card({ title: t("options"), sub: t("optionsHint") }, nameRows(doc.options, { limit: 12, meta: pcsMeta, barBy: (r) => r.qty })) : null,
+        combos.length ? card({ title: t("combos"), sub: t("combosHint") }, sortTable(ctx, "combos", [
+          { key: "combo", label: t("combo"), value: (r) => r.combo, render: (r) => [h("strong", null, bdi(r.combo)), h("span", { class: "sub" }, bdi(r.part))] },
+          { key: "item", label: t("product"), value: (r) => r.item, render: (r) => bdi(r.item) },
+          { key: "qty", label: t("qty"), end: true, value: (r) => r.qty, render: (r) => h("span", { class: "num" }, f.number(r.qty)) },
+        ], combos, "qty")) : null));
+    }
+
+    if (doc.foodCost) nodes.push(foodCostCard(doc.foodCost, name));
+
+    // Tables and servers.
+    if (doc.tables?.length) nodes.push(serviceCard(ctx, "tables", t("tables"), t("table"), doc.tables, name));
+    if (doc.servers?.length) nodes.push(serviceCard(ctx, "servers", t("servers"), t("server"), doc.servers, name));
+
     // People: cashiers and customers.
     const cashiers = doc.cashiers ?? [];
     const customers = doc.customers;
@@ -353,8 +393,25 @@ const analytics = {
         stat(t("identifiedSales"), f.number(customers.sales)),
         stat(t("distinctCustomers"), f.number(customers.customers)),
         stat(t("returningCustomers"), f.number(customers.returning)),
-        stat(t("newCustomers"), f.number(Math.max(0, customers.customers - customers.returning)))) : h("div", { class: "empty" }, t("nothing")),
-        h("div", { style: "margin-top:18px" }, h("h2", { style: "font-size:14px;margin:0 0 12px" }, t("sizes")), nameRows(doc.sizes, { limit: 8, meta: pcsMeta })))));
+        stat(t("newCustomers"), f.number(Math.max(0, customers.customers - customers.returning)))) : h("div", { class: "empty" }, t("nothing")))));
+
+    // What was taken off the menu prices, and off orders already sent.
+    const reductions = (doc.reductions ?? []).filter((r) => r.amount);
+    const removed = doc.removed;
+    if (reductions.length || removed) {
+      nodes.push(h("div", { class: `grid ${reductions.length && removed ? "g-2" : ""}` },
+        reductions.length ? card({ title: t("reductions"), sub: t("reductionsHint") }, nameRows(reductions, { meta: pcsMeta })) : null,
+        removed ? card({ title: t("removed"), sub: [t("removedSub", f.number(removed.items), f.money(removed.amount)), removed.cancelledOrders ? t("cancelledN", f.number(removed.cancelledOrders)) : null].filter(Boolean).join(" · ") },
+          nameRows(removed.byUser, { meta: pcsMeta })) : null));
+      if (removed?.last?.length) {
+        nodes.push(card({ title: t("removedLast"), sub: t("removedLastHint") }, sortTable(ctx, "removed", [
+          { key: "time", label: t("time"), value: (r) => r.time, render: (r) => h("span", { class: "num" }, f.when(r.time)) },
+          { key: "item", label: t("product"), value: (r) => r.item, render: (r) => [h("strong", null, `${f.number(r.qty)}× `, bdi(r.item)), h("span", { class: "sub" }, bdi(r.reason))] },
+          { key: "amount", label: t("value"), end: true, value: (r) => r.amount, render: (r) => h("span", { class: "num" }, f.money(r.amount)) },
+          { key: "by", label: t("removedBy"), value: (r) => r.by, render: (r) => [bdi(r.by), r.approvedBy && r.approvedBy !== r.by ? h("span", { class: "sub" }, t("approvedBy", r.approvedBy)) : null] },
+        ], removed.last, "time")));
+      }
+    }
 
     // Returns.
     if (doc.returnsByReason?.length || doc.topReturned?.length) {
@@ -400,11 +457,47 @@ function summaryTable(s) {
     line(t("netRevenue"), f.money(s.netRevenue)),
     line(t("costOfGoods"), `-${f.money(s.costOfGoods)}`),
     h("tr", null, h("td", null, h("strong", null, t("profit"))), h("td", { class: "end num" }, h("strong", { class: s.grossProfit < 0 ? "bad" : "" }, f.money(s.grossProfit)), h("span", { class: "sub" }, t("marginOf", f.percent(s.marginPercent))))),
+    s.serviceCharges ? line(t("serviceCharges"), f.money(s.serviceCharges)) : null,
     s.deliveryFees ? line(t("deliveryFees"), f.money(s.deliveryFees)) : null,
+    s.cardTips ? line(t("cardTips"), f.money(s.cardTips)) : null,
     s.voidedCount ? line(t("voided"), f.number(s.voidedCount), "muted") : null));
 }
 
-const stat = (k, v) => h("div", { class: "stat" }, h("div", { class: "k" }, k), h("div", { class: "v num" }, v));
+/** Tables or servers: bills, guests, what they spent each, and card tips. */
+function serviceCard(ctx, id, title, label, rows, name) {
+  const guests = rows.some((r) => r.guests);
+  const tips = rows.some((r) => r.tips);
+  return card({ title, sub: guests ? t("perGuestHint") : null,
+    actions: [csvButton(`${name}-${id}`, [label, t("bills"), t("guests"), t("revenue"), t("perGuest"), t("cardTips")], () => rows.map((r) => [r.name, r.bills, r.guests, r.total, r.perGuest ?? "", r.tips]))] },
+    sortTable(ctx, id, [
+      { key: "name", label, value: (r) => r.name, render: (r) => h("strong", null, bdi(r.name)) },
+      { key: "bills", label: t("bills"), end: true, value: (r) => r.bills, render: (r) => h("span", { class: "num" }, f.number(r.bills)) },
+      guests ? { key: "guests", label: t("guests"), end: true, value: (r) => r.guests, render: (r) => h("span", { class: "num" }, r.guests ? f.number(r.guests) : "–") } : null,
+      { key: "total", label: t("revenue"), end: true, value: (r) => r.total, render: (r) => h("span", { class: "num", style: "font-weight:600" }, f.money(r.total)) },
+      { key: "avg", label: t("avgCol"), end: true, value: (r) => (r.bills ? r.total / r.bills : 0), render: (r) => h("span", { class: "num" }, f.money(r.bills ? r.total / r.bills : 0)) },
+      guests ? { key: "perGuest", label: t("perGuest"), end: true, value: (r) => r.perGuest, render: (r) => h("span", { class: "num" }, r.perGuest ? f.money(r.perGuest) : "–") } : null,
+      tips ? { key: "tips", label: t("cardTips"), end: true, value: (r) => r.tips, render: (r) => h("span", { class: "num" }, f.money(r.tips)) } : null,
+    ].filter(Boolean), rows, "total"));
+}
+
+/** What the food sold should have cost, and what it really did with waste and missing ingredients. */
+function foodCostCard(c, name) {
+  const of = (percent) => (percent === undefined || percent === null ? null : f.percent(percent));
+  const ingredients = c.ingredients ?? [];
+  return card({ title: t("foodCost"), sub: t("foodCostHint"),
+    actions: ingredients.length ? [csvButton(`${name}-ingredients`, [t("ingredient"), t("used"), t("cost")], () => ingredients.map((r) => [r.name, r.used, r.cost]))] : null },
+    h("div", { class: "till-stats" },
+      stat(t("foodCostItems"), f.money(c.items), of(c.itemsPercent)),
+      stat(t("waste"), f.money(c.waste)),
+      stat(t(c.missing < 0 ? "found" : "missing"), f.money(Math.abs(c.missing))),
+      stat(t("foodCostReal"), f.money(c.total), of(c.totalPercent))),
+    h("div", { class: "grid g-2", style: "margin-top:20px" },
+      h("div", null, h("h2", { style: "font-size:14px;margin:0 0 12px" }, t("ingredients")),
+        nameRows(ingredients.map((r) => ({ name: r.name, amount: r.cost, used: r.used })), { limit: 12, meta: (r) => bdi(r.used) })),
+      h("div", null, h("h2", { style: "font-size:14px;margin:0 0 12px" }, t("wasteByReason")), nameRows(c.wasteByReason, { meta: countMeta }))));
+}
+
+const stat = (k, v, sub) => h("div", { class: "stat" }, h("div", { class: "k" }, k), h("div", { class: "v num" }, v), sub ? h("div", { class: "k num" }, sub) : null);
 
 function signedMoney(value, format = f.money) {
   const cls = value < 0 ? "bad" : value > 0 ? "good" : "muted";
@@ -436,7 +529,7 @@ const sales = {
       const q = ui.q.trim().toLowerCase();
       const shown = all.filter((s) =>
         (ui.filter === "all" || (ui.filter === "voided" ? s.status === "voided" : ui.filter === "completed" ? s.status !== "voided" : !!s.channel)) &&
-        (!q || [s.receipt, s.cashier, s.channel, ...(s.lines ?? []).map((l) => `${l.product} ${l.variant}`)].some((x) => (x ?? "").toLowerCase().includes(q))));
+        (!q || [s.receipt, s.cashier, s.channel, s.table, ...(s.lines ?? []).map((l) => `${l.product} ${l.options ?? ""}`)].some((x) => (x ?? "").toLowerCase().includes(q))));
       list.replaceChildren(shown.length ? salesFeed(ctx, shown) : h("div", { class: "empty" }, t("noMatches")));
     };
     draw();
@@ -512,52 +605,32 @@ function catalog(ctx) {
   const first = ctx.state.docs["catalog:0"];
   if (!first) return null;
   const parts = Array.from({ length: first.parts ?? 1 }, (_, i) => ctx.state.docs[`catalog:${i}`]);
-  if (parts.some((p) => !p)) return null;
-  const key = parts.map((p) => p.products?.length ?? 0).join(",") + ":" + ctx.state.version;
+  if (parts.some((p) => !p?.items)) return null; // not all here yet, or still in the format of an older POS
+  const key = parts.map((p) => p.items.length).join(",") + ":" + ctx.state.version;
   if (catalogCache.key === key && catalogCache.parts === parts[0]) return catalogCache.products;
-  const products = parts.flatMap((p) => p.products ?? []).map((p) => {
-    const variants = (p.v ?? []).map(([size, color, sku, barcode, stock, reorder, price, sold30]) =>
-      ({ size, color, sku, barcode, stock, reorder, price: price ?? p.p, sold30: sold30 ?? 0 }));
-    const total = variants.reduce((sum, v) => sum + Math.max(0, v.stock), 0);
-    return {
-      name: p.n, category: p.c, brand: p.b, style: p.s, price: p.p, variants, total,
-      text: fold([p.n, p.c, p.b, p.s, ...variants.flatMap((v) => [v.size, v.color, v.sku, v.barcode])].filter(Boolean).join(" ")),
-    };
-  });
+  const products = parts.flatMap((p) => p.items).map((p) => ({
+    name: p.n, category: p.c, price: p.p, sku: p.k, barcode: p.b, stock: p.q, reorder: p.r, sold30: p.s ?? 0,
+    text: fold([p.n, p.c, p.k, p.b].filter(Boolean).join(" ")),
+  }));
   catalogCache = { key, parts: parts[0], products };
   return products;
 }
 
-const variantState = (v) => (v.stock <= 0 ? "out" : v.stock <= v.reorder ? "low" : "in");
+const stockState = (p) => (p.stock <= 0 ? "out" : p.stock <= p.reorder ? "low" : "in");
 
-function productCard(ctx, p, codeMatch) {
+function itemCard(ctx, p, match) {
   const store = ctx.state.me.store ?? {};
-  const prices = [...new Set(p.variants.map((v) => v.price))];
-  const priceText = prices.length > 1 ? `${f.money(Math.min(...prices))} – ${f.money(Math.max(...prices))}` : f.money(prices[0] ?? p.price);
-  const lbpText = store.lbp && store.lbpRate ? `≈ ${f.lbp(Math.round(((prices[0] ?? p.price) * store.lbpRate) / 1000) * 1000)}` : null;
-  const status = p.total <= 0 ? "out" : p.variants.some((v) => variantState(v) !== "in") ? "low" : "in";
-  return h("article", { class: "item-card" },
+  const lbpText = store.lbp && store.lbpRate ? `≈ ${f.lbp(Math.round((p.price * store.lbpRate) / 1000) * 1000)}` : null;
+  const state = stockState(p);
+  return h("article", { class: `item-card ${match ? "match" : ""}` },
     h("div", { class: "item-head" },
       h("div", { class: "item-title" },
         h("strong", null, bdi(p.name)),
-        h("span", { class: "sub" }, [p.category, p.brand, p.style].filter(Boolean).map((x, i) => [i ? " · " : "", bdi(x)]))),
-      h("div", { class: "item-price" }, h("strong", { class: "num" }, priceText), lbpText ? h("span", { class: "sub num" }, lbpText) : null)),
+        h("span", { class: "sub" }, [p.category, p.sku, p.barcode].filter(Boolean).map((x, i) => [i ? " · " : "", bdi(x)]))),
+      h("div", { class: "item-price" }, h("strong", { class: "num" }, f.money(p.price)), lbpText ? h("span", { class: "sub num" }, lbpText) : null)),
     h("div", { class: "item-total" },
-      h("span", { class: `tag ${status === "out" ? "bad" : status === "low" ? "warn" : "good"}` },
-        status === "out" ? t("outOfStock") : t("inStockN", f.number(p.total))),
-      h("span", { class: "muted" }, t("variantsN", f.number(p.variants.length)))),
-    h("div", { class: "chips-grid" }, p.variants.map((v) => {
-      const state = variantState(v);
-      const label = [v.size, v.color].filter(Boolean).join(" · ") || "–";
-      const match = codeMatch && (fold(v.sku) === codeMatch || fold(v.barcode) === codeMatch);
-      return h("div", {
-        class: `stock-chip ${state} ${match ? "match" : ""}`,
-        title: [`${t("skuLabel")}: ${v.sku}`, v.barcode ? `${t("barcodeLabel")}: ${v.barcode}` : null, t("soldN", f.number(v.sold30)), f.money(v.price)].filter(Boolean).join("\n"),
-      },
-        h("span", { class: "chip-label" }, bdi(label)),
-        h("strong", { class: "num" }, state === "out" ? t("outShort") : f.number(v.stock)),
-        h("span", { class: "chip-sub" }, v.sold30 ? t("soldShort", f.number(v.sold30)) : bdi(v.sku)));
-    })));
+      h("span", { class: `tag ${state === "out" ? "bad" : state === "low" ? "warn" : "good"}` }, state === "out" ? t("outOfStock") : t("inStockN", f.number(p.stock))),
+      h("span", { class: "muted" }, t("soldN", f.number(p.sold30)))));
 }
 
 function stockItems(ctx) {
@@ -569,15 +642,16 @@ function stockItems(ctx) {
   const draw = () => {
     const words = fold(ui.q).split(/\s+/).filter(Boolean);
     const code = words.length === 1 ? words[0] : null;
+    const isCode = (p) => code !== null && (fold(p.sku) === code || fold(p.barcode) === code);
     const matches = products.filter((p) => words.every((w) => p.text.includes(w)) &&
-      (ui.filter === "all" || p.variants.some((v) => variantState(v) === ui.filter || (ui.filter === "in" && v.stock > 0))));
-    // An exact SKU or barcode first.
-    if (code) matches.sort((a, b) => Number(b.variants.some((v) => fold(v.sku) === code || fold(v.barcode) === code)) - Number(a.variants.some((v) => fold(v.sku) === code || fold(v.barcode) === code)));
+      (ui.filter === "all" || stockState(p) === ui.filter || (ui.filter === "in" && p.stock > 0)));
+    // An exact code or barcode first.
+    if (code) matches.sort((a, b) => Number(isCode(b)) - Number(isCode(a)));
     summary.textContent = t("itemsFound", f.number(matches.length), f.number(products.length));
     const shown = matches.slice(0, ui.shown);
     // replaceChildren would write a null as the text "null": only real elements go in.
     list.replaceChildren(
-      ...(shown.length ? shown.map((p) => productCard(ctx, p, code)) : [h("div", { class: "card empty" }, t("noItems"))]),
+      ...(shown.length ? shown.map((p) => itemCard(ctx, p, isCode(p))) : [h("div", { class: "card empty" }, t("noItems"))]),
       ...(matches.length > shown.length
         ? [h("button", { class: "tool more", type: "button", onclick: () => { ui.shown += 30; draw(); } }, t("showMore", f.number(matches.length - shown.length)))]
         : []));
@@ -585,9 +659,7 @@ function stockItems(ctx) {
   draw();
   const search = h("input", { class: "input", id: "stock-search", type: "search", inputmode: "search", autocomplete: "off", placeholder: t("stockSearch"), value: ui.q,
     oninput: (e) => { ui.q = e.target.value; ui.shown = 30; draw(); } });
-  const variants = products.reduce((n, p) => n + p.variants.length, 0);
-  const out = products.reduce((n, p) => n + p.variants.filter((v) => v.stock <= 0).length, 0);
-  const low = products.reduce((n, p) => n + p.variants.filter((v) => variantState(v) === "low").length, 0);
+  const count = (state) => products.filter((p) => stockState(p) === state).length;
   return [
     h("div", { class: "toolbar" },
       h("div", { class: "search" }, icon("search", 17), search),
@@ -595,9 +667,9 @@ function stockItems(ctx) {
         h("button", { type: "button", class: ui.filter === k ? "active" : null, onclick: () => { ui.filter = k; ui.shown = 30; ctx.rerender(); } }, t(`stockFilter_${k}`))))),
     h("div", { class: "kpis k4" },
       kpi({ label: t("productsLabel"), value: products.length, format: f.number, iconName: "tag" }),
-      kpi({ label: t("skus"), value: variants, format: f.number, iconName: "overview" }),
-      kpi({ label: t("lowStock"), value: low, format: f.number, iconName: "alert" }),
-      kpi({ label: t("outOfStock"), value: out, format: f.number, iconName: "stock" })),
+      kpi({ label: t("units"), value: products.reduce((n, p) => n + Math.max(0, p.stock), 0), format: f.number, iconName: "overview" }),
+      kpi({ label: t("lowStock"), value: count("low"), format: f.number, iconName: "alert" }),
+      kpi({ label: t("outOfStock"), value: count("out"), format: f.number, iconName: "stock" })),
     summary,
     list,
   ];
@@ -627,10 +699,21 @@ function stockSummary(ctx) {
       kpi({ label: t("skus"), value: s.skus, format: f.number, iconName: "overview" }),
       kpi({ label: t("outOfStock"), value: s.outOfStockCount, format: f.number, iconName: "alert", foot: h("span", null, `${t("lowStock")}: ${f.number(s.lowStockCount)}`) }))];
 
+    const ing = s.ingredients;
+    if (ing) {
+      nodes.push(card({ title: t("ingredients"), sub: [t("ingredientsN", f.number(ing.count), f.money0(ing.value)), ing.belowZero ? t("belowZeroN", f.number(ing.belowZero)) : null].filter(Boolean).join(" · ") },
+        ing.low?.length ? sortTable(ctx, "ing", [
+          { key: "name", label: t("ingredient"), value: (r) => r.name, render: (r) => h("strong", null, bdi(r.name)) },
+          { key: "stock", label: t("inStock"), end: true, render: (r) => h("span", { class: `num ${r.belowZero ? "bad" : ""}`, style: "font-weight:600" }, bdi(r.stock)) },
+          { key: "low", label: t("reorderAt"), end: true, render: (r) => h("span", { class: "num muted" }, bdi(r.lowAt)) },
+          { key: "state", label: "", end: true, render: (r) => h("span", { class: `tag ${r.belowZero ? "bad" : "warn"}` }, t(r.belowZero ? "countIt" : "buyMore")) },
+        ], ing.low, "") : h("div", { class: "empty" }, t("ingredientsFine"))));
+    }
+
     nodes.push(h("div", { class: "grid g-main" },
-      card({ title: t("lowStock"), sub: t("lowStockHint"), actions: [csvButton("low-stock", [t("product"), "variant", "sku", t("inStock"), t("reorderAt"), t("sold30"), t("daysLeft")], () => (s.lowStock ?? []).map((r) => [r.product, r.variant, r.sku, r.stock, r.reorder, r.sold30, r.daysLeft]))] },
+      card({ title: t("lowStock"), sub: t("lowStockHint"), actions: [csvButton("low-stock", [t("product"), t("skuLabel"), t("inStock"), t("reorderAt"), t("sold30"), t("daysLeft")], () => (s.lowStock ?? []).map((r) => [r.product, r.sku, r.stock, r.reorder, r.sold30, r.daysLeft]))] },
         s.lowStock?.length ? sortTable(ctx, "low", [
-          { key: "product", label: t("product"), value: (r) => r.product, render: (r) => [h("strong", null, bdi(r.product)), r.variant ? h("span", { class: "sub" }, bdi(r.variant)) : null] },
+          { key: "product", label: t("product"), value: (r) => r.product, render: (r) => h("strong", null, bdi(r.product)) },
           { key: "stock", label: t("inStock"), end: true, value: (r) => r.stock, render: (r) => h("span", { class: `num ${r.stock <= 0 ? "bad" : ""}`, style: "font-weight:600" }, f.number(r.stock)) },
           { key: "reorder", label: t("reorderAt"), end: true, value: (r) => r.reorder, render: (r) => h("span", { class: "num muted" }, f.number(r.reorder)) },
           { key: "sold30", label: t("sold30"), end: true, value: (r) => r.sold30 ?? 0, render: (r) => h("span", { class: "num" }, f.number(r.sold30 ?? 0)) },
@@ -638,9 +721,9 @@ function stockSummary(ctx) {
         ], s.lowStock, "days", false) : h("div", { class: "empty" }, t("nothing"))), // most urgent first
       card({ title: t("byCategoryStock") }, nameRows(s.byCategory, { meta: pcsMeta, amount: (r) => f.money0(r.amount) }))));
 
-    nodes.push(card({ title: t("slowMovers"), sub: t("slowMoversHint", s.slowSinceDays ?? 60), actions: [csvButton("slow-movers", [t("product"), "variant", t("inStock"), t("value"), t("lastSold")], () => (s.slowMovers ?? []).map((r) => [r.product, r.variant, r.stock, r.value, r.lastSold ?? ""]))] },
+    nodes.push(card({ title: t("slowMovers"), sub: t("slowMoversHint", s.slowSinceDays ?? 60), actions: [csvButton("slow-movers", [t("product"), t("inStock"), t("value"), t("lastSold")], () => (s.slowMovers ?? []).map((r) => [r.product, r.stock, r.value, r.lastSold ?? ""]))] },
       s.slowMovers?.length ? sortTable(ctx, "slow", [
-        { key: "product", label: t("product"), value: (r) => r.product, render: (r) => [h("strong", null, bdi(r.product)), r.variant ? h("span", { class: "sub" }, bdi(r.variant)) : null] },
+        { key: "product", label: t("product"), value: (r) => r.product, render: (r) => h("strong", null, bdi(r.product)) },
         { key: "stock", label: t("inStock"), end: true, value: (r) => r.stock, render: (r) => h("span", { class: "num" }, f.number(r.stock)) },
         { key: "value", label: t("value"), end: true, value: (r) => r.value, render: (r) => h("span", { class: "num", style: "font-weight:600" }, f.money(r.value)) },
         { key: "last", label: t("lastSold"), end: true, value: (r) => (r.lastSold ? -f.daysAgo(r.lastSold) : -Infinity),

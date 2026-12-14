@@ -29,8 +29,16 @@ public sealed partial class ShiftViewModel(
     public partial string OpeningFloatLbpText { get; set; } = "0";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowLbp))]
+    [NotifyPropertyChangedFor(nameof(ShowLbp), nameof(TipsText), nameof(TipsOwedText), nameof(OpenOrdersText))]
     public partial ShiftSummary? Summary { get; set; }
+
+    /// <summary>Card tips to take out of the drawer before counting it; null when there are none.</summary>
+    public string? TipsText => Summary is { TipsToPayOut: > 0 } s ? Loc.T("Shift.TipsHint", CurrencyFormat.Format(s.TipsToPayOut)) : null;
+
+    public string? TipsOwedText => Summary is { TipsOwed: > 0 } s ? Loc.T("Shift.TipsOwedHint", CurrencyFormat.Format(s.TipsOwed)) : null;
+
+    /// <summary>Orders nobody paid for yet, so closing the day doesn't forget them; null when there are none.</summary>
+    public string? OpenOrdersText => Summary is { OpenOrders: > 0 } s ? Loc.T("Shift.OpenOrdersWarning", s.OpenOrders) : null;
 
     /// <summary>Lebanese pounds are counted separately from dollars.</summary>
     public bool ShowLbp => settings.Current.ActiveLbpRate > 0 || Summary?.ShowLbp == true;
@@ -69,7 +77,7 @@ public sealed partial class ShiftViewModel(
     public partial Shift? SelectedHistory { get; set; }
 
     public string VariancePreview => Summary is not null && TryParse(CountedCashText, out var counted)
-        ? Loc.T("Shift.VariancePreview", CurrencyFormat.Format(counted - Summary.ExpectedCash))
+        ? Loc.T("Shift.VariancePreview", CurrencyFormat.Format(counted - Summary.ExpectedAtCount))
         : "";
 
     public async Task OnNavigatedToAsync() => await RefreshAsync();
@@ -241,11 +249,13 @@ public sealed partial class ShiftViewModel(
         }
 
         var message = Loc.T("Shift.CloseConfirm",
-            CurrencyFormat.Format(Summary.ExpectedCash), CurrencyFormat.Format(counted), Balance(counted - Summary.ExpectedCash, CurrencyFormat.Format));
+            CurrencyFormat.Format(Summary.ExpectedAtCount), CurrencyFormat.Format(counted), Balance(counted - Summary.ExpectedAtCount, CurrencyFormat.Format));
         if (countedLbp is { } c)
             message = Loc.T("Shift.CloseConfirmBoth",
-                CurrencyFormat.Format(Summary.ExpectedCash), CurrencyFormat.Format(counted), Balance(counted - Summary.ExpectedCash, CurrencyFormat.Format),
+                CurrencyFormat.Format(Summary.ExpectedAtCount), CurrencyFormat.Format(counted), Balance(counted - Summary.ExpectedAtCount, CurrencyFormat.Format),
                 CurrencyFormat.Lbp(Summary.ExpectedCashLbp), CurrencyFormat.Lbp(c), Balance(c - Summary.ExpectedCashLbp, CurrencyFormat.Lbp));
+        foreach (var note in new[] { OpenOrdersText, TipsText, TipsOwedText })
+            if (note is not null) message = note + "\n\n" + message;
         if (!Dialogs.Confirm(message, Loc.T("Shift.CloseShift"))) return;
 
         ShiftSummary? closed = null;

@@ -192,6 +192,16 @@
                                     <TextBox Text="{Binding Settings.MaxCashierDiscountPercent}" />
                                 </StackPanel>
                                 <StackPanel Style="{StaticResource Cell}">
+                                    <TextBlock Text="{l:T Settings.ServiceCharge}" Style="{StaticResource Label}" />
+                                    <TextBox Text="{Binding Settings.ServiceChargePercent, StringFormat=0.####}" />
+                                    <TextBlock Text="{l:T Settings.ServiceChargeHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Cell}">
+                                    <TextBlock Text="{l:T Settings.MinimumAge}" Style="{StaticResource Label}" />
+                                    <TextBox Text="{Binding Settings.MinimumAge}" />
+                                    <TextBlock Text="{l:T Settings.MinimumAgeHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Cell}">
                                     <TextBlock Text="{l:T Settings.ReturnWindow}" Style="{StaticResource Label}" />
                                     <TextBox Text="{Binding Settings.ReturnWindowDays}" />
                                 </StackPanel>

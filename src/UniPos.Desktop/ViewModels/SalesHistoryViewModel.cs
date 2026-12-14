@@ -3,6 +3,7 @@ using UniPos.Core.Entities;
 using UniPos.Core.Localization;
 using UniPos.Core.Receipts;
 using UniPos.Core.Security;
+using UniPos.Core.Text;
 using UniPos.Data.Services;
 using UniPos.Desktop.Infrastructure;
 using UniPos.Desktop.Services;
@@ -64,6 +65,9 @@ public sealed partial class SalesHistoryViewModel(
     [NotifyCanExecuteChangedFor(nameof(ReprintCommand), nameof(VoidCommand), nameof(DeleteCommand), nameof(ReturnCommand))]
     public partial Sale? SelectedSale { get; set; }
 
+    /// <summary>"Age checked by Casey, 21:40"; null when nobody had to ask.</summary>
+    public string? AgeCheckText => SelectedSale is { AgeCheckedAt: { } at } sale ? Loc.T("Age.Checked", sale.AgeCheckedBy?.FullName ?? "?", DateText.DateTime(at)) : null;
+
     /// <summary>Shown over the list while the latest sales are being fetched (changing dates, search or filters).</summary>
     [ObservableProperty]
     public partial bool IsLoading { get; private set; }
@@ -74,6 +78,7 @@ public sealed partial class SalesHistoryViewModel(
     /// <summary>The list comes without items (much quicker): the sale opened gets its items now.</summary>
     partial void OnSelectedSaleChanged(Sale? value)
     {
+        OnPropertyChanged(nameof(AgeCheckText));
         if (value is { Lines.Count: 0 }) _ = LoadLinesAsync(value);
     }
 
@@ -248,12 +253,12 @@ public sealed partial class SalesHistoryViewModel(
         {
             CsvExporter.Write(path,
                 [Loc.T("Common.Receipt"), Loc.T("Common.Date"), Loc.T("Common.Status"), Loc.T("History.Source"), Loc.T("Common.Cashier"), Loc.T("Common.Customer"),
-                    Loc.T("Common.Items"), Loc.T("Common.Subtotal"), Loc.T("Common.Discount"), Loc.T("Common.Tax"), Loc.T("History.DeliveryFee"), Loc.T("Common.Total"),
+                    Loc.T("Common.Items"), Loc.T("Common.Subtotal"), Loc.T("Common.Discount"), Loc.T("Common.Tax"), Loc.T("History.ServiceCharge"), Loc.T("History.DeliveryFee"), Loc.T("Common.Total"),
                     Loc.T("History.ReturnedAmount"), Loc.T("History.Net"), Loc.T("Common.Payments")],
                 Sales.Select(s => new object?[]
                 {
                     s.ReceiptNumber, s.CreatedAt, Loc.EnumText(s.Status), Loc.EnumText(s.Channel), s.User?.FullName, s.Customer?.FullName, s.ItemCount,
-                    s.Subtotal, s.DiscountTotal, s.TaxTotal, s.DeliveryFee, s.Total, s.RefundedTotal, s.NetTotal,
+                    s.Subtotal, s.DiscountTotal, s.TaxTotal, s.ServiceCharge, s.DeliveryFee, s.Total, s.RefundedTotal, s.NetTotal,
                     string.Join(" + ", s.Payments.Select(p => $"{Loc.EnumText(p.Method)} {p.Amount:0.00}")),
                 }));
             Dialogs.Toast(Loc.T("Common.Exported", Sales.Count));

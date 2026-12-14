@@ -18,6 +18,8 @@ public class Sale : Entity
     /// <summary>Sum of unit price x quantity before any discount.</summary>
     public decimal Subtotal { get; set; }
     public decimal DiscountTotal { get; set; }
+
+    /// <summary>Tax on the items and on the service charge.</summary>
     public decimal TaxTotal { get; set; }
     public decimal Total { get; set; }
 
@@ -35,6 +37,21 @@ public class Sale : Entity
     /// </summary>
     public decimal? TaxRate { get; set; }
     public bool? PricesIncludeTax { get; set; }
+
+    /// <summary>The service charge rate the sale was made with, in percent; 0 when none applied.</summary>
+    public decimal ServiceChargePercent { get; set; }
+
+    /// <summary>Service charge included in <see cref="Total"/>, as printed: with its tax when prices include tax, without it otherwise.</summary>
+    public decimal ServiceCharge { get; set; }
+
+    /// <summary>The part of <see cref="TaxTotal"/> that is on the service charge.</summary>
+    public decimal ServiceChargeTax { get; set; }
+
+    /// <summary>What the customer paid for service, tax included.</summary>
+    public decimal ServiceChargePaid => PricesIncludeTax == false ? ServiceCharge + ServiceChargeTax : ServiceCharge;
+
+    /// <summary>The manager who took the service charge off this sale; null when it applied as usual.</summary>
+    public int? ServiceChargeRemovedByUserId { get; set; }
 
     public DiscountType CartDiscountType { get; set; }
     public decimal CartDiscountValue { get; set; }
@@ -74,6 +91,14 @@ public class Sale : Entity
     /// <summary>A name or pager number to call the order by ("Rana", "pager 7"); printed on the tickets.</summary>
     public string? CallName { get; set; }
 
+    /// <summary>The table it was served at, as it was called then; null when there was none.</summary>
+    public string? TableName { get; set; }
+    public int? Guests { get; set; }
+
+    /// <summary>Who served it: its card tips are theirs. Null on sales made before servers were kept (the cashier then).</summary>
+    public int? ServerId { get; set; }
+    public User? Server { get; set; }
+
     /// <summary>Delivery charge included in <see cref="Total"/> (not in the lines, not taxed).</summary>
     public decimal DeliveryFee { get; set; }
 
@@ -90,12 +115,20 @@ public class Sale : Entity
     public int? DeliverySettlementId { get; set; }
     public DeliverySettlement? DeliverySettlement { get; set; }
 
+    /// <summary>Who confirmed the customer is old enough for what was sold, and when; null when nobody had to.</summary>
+    public int? AgeCheckedByUserId { get; set; }
+    public User? AgeCheckedBy { get; set; }
+    public DateTime? AgeCheckedAt { get; set; }
+
     public DateTime? VoidedAt { get; set; }
     public int? VoidedByUserId { get; set; }
     public string? VoidReason { get; set; }
 
     public List<SaleLine> Lines { get; set; } = [];
     public List<Payment> Payments { get; set; } = [];
+
+    /// <summary>Tips added to card payments: charged to the card, but not part of <see cref="Total"/>.</summary>
+    public decimal TipTotal => Payments.Sum(p => p.Tip);
 
     private int? _itemCount;
 
@@ -132,6 +165,10 @@ public class SaleLine : Entity
     /// <summary>The menu price (with options) at the time of sale when the cashier typed another price; empty otherwise.</summary>
     public decimal? ListPrice { get; set; }
 
+    /// <summary>The normal price, and what made it cheaper ("Happy hour"), when it was sold at a happy hour's price; null otherwise.</summary>
+    public decimal? RegularPrice { get; set; }
+    public string? PriceRuleName { get; set; }
+
     public bool PriceChanged => ListPrice is { } shelf && shelf != UnitPrice;
 
     public decimal UnitCost { get; set; }
@@ -150,6 +187,9 @@ public class SaleLine : Entity
 
     /// <summary>The options picked, one row each, for reports (what sells with what).</summary>
     public List<SaleLineModifier> Modifiers { get; set; } = [];
+
+    /// <summary>What was picked in a combo; empty for any other item.</summary>
+    public List<SaleLinePart> Parts { get; set; } = [];
 }
 
 /// <summary>An option picked on a sale line, as it was when sold.</summary>
@@ -167,6 +207,9 @@ public class SaleLineModifier : Entity
     /// <summary>Added to the price of one item.</summary>
     public decimal Price { get; set; }
     public decimal Cost { get; set; }
+
+    /// <summary>The part of the combo it was picked for (<see cref="LinePart.Number"/>); null for an option of the item itself.</summary>
+    public int? PartNumber { get; set; }
 }
 
 public class Payment : Entity
@@ -178,6 +221,12 @@ public class Payment : Entity
 
     /// <summary>Amount applied to the sale (for cash this excludes change).</summary>
     public decimal Amount { get; set; }
+
+    /// <summary>
+    /// Tip charged to the card on top of <see cref="Amount"/>. Not a sale and not taxed: it belongs to the staff and is
+    /// paid out of the drawer when the shift closes.
+    /// </summary>
+    public decimal Tip { get; set; }
 
     public string? Reference { get; set; }
 }

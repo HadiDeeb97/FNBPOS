@@ -26,8 +26,10 @@ public class SettingsService(IDbContextFactory<PosDbContext> factory)
     {
         if (string.IsNullOrWhiteSpace(settings.StoreName)) throw new BusinessRuleException(Loc.T("Err.StoreNameRequired"));
         if (settings.TaxRate is < 0 or > 100) throw new BusinessRuleException(Loc.T("Err.TaxRateRange"));
+        if (settings.ServiceChargePercent is < 0 or > 100) throw new BusinessRuleException(Loc.T("Err.ServiceChargeRange"));
         if (settings.MaxCashierDiscountPercent is < 0 or > 100) throw new BusinessRuleException(Loc.T("Err.DiscountLimitRange"));
         if (settings.LoyaltyPointsPerUnit < 0 || settings.LoyaltyPointValue < 0) throw new BusinessRuleException(Loc.T("Err.LoyaltyNegative"));
+        if (settings.MinimumAge is < 1 or > 99) throw new BusinessRuleException(Loc.T("Err.MinimumAge"));
         if (settings.ReturnWindowDays < 0) throw new BusinessRuleException(Loc.T("Err.ReturnWindowNegative"));
         if (string.IsNullOrWhiteSpace(settings.ReceiptPrefix) || settings.ReceiptPrefix.Length > 5)
             throw new BusinessRuleException(Loc.T("Err.ReceiptPrefixLength"));

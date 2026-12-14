@@ -10,11 +10,29 @@ namespace UniPos.Tests;
 public class FeatureSetTests
 {
     [Fact]
-    public void A_store_not_set_up_has_everything_on()
+    public void A_store_not_set_up_has_everything_on_but_the_service_charge_and_what_needs_setting_up()
     {
+        // Nothing is added to a customer's bill before somebody chose it, and the others do nothing until they are set up.
+        Feature[] off = [Feature.ServiceCharge, Feature.HappyHour, Feature.OrderTypePrices, Feature.Combos, Feature.AgeCheck, Feature.Recipes];
         var set = FeatureSet.Resolve(null, [], "till-1");
-        Assert.All(FeatureCatalog.All, f => Assert.True(set.IsOn(f)));
+        Assert.All(FeatureCatalog.All, f => Assert.Equal(!off.Contains(f), set.IsOn(f)));
     }
+
+    [Theory]
+    [InlineData(Venue.Bar, true, false, true)]
+    [InlineData(Venue.CounterService, false, true, false)]
+    [InlineData(Venue.FoodTruck, false, true, false)]
+    [InlineData(Venue.Cafe, false, false, false)]
+    [InlineData(Venue.Restaurant, false, false, false)]
+    public void Bars_start_with_happy_hours_and_the_age_check_and_counters_with_combos(Venue venue, bool happyHour, bool combos, bool ageCheck)
+    {
+        var set = FeatureSet.Resolve(venue, [], null);
+        Assert.Equal((happyHour, combos, ageCheck, false), (set.HappyHour, set.Combos, set.AgeCheck, set.OrderTypePrices));
+    }
+
+    [Fact]
+    public void Restaurants_and_cafes_start_with_recipes() =>
+        Assert.Equal([Venue.Cafe, Venue.Restaurant], Presets.All.Where(v => Presets.IsOn(v, Feature.Recipes)));
 
     [Theory]
     [InlineData(Venue.Restaurant, true, true)]
@@ -25,6 +43,18 @@ public class FeatureSetTests
     {
         var set = FeatureSet.Resolve(venue, [], null);
         Assert.Equal((delivery, purchasing), (set.Delivery, set.Purchasing));
+    }
+
+    [Theory]
+    [InlineData(Venue.Cafe, true)]
+    [InlineData(Venue.Restaurant, true)]
+    [InlineData(Venue.Bar, true)]
+    [InlineData(Venue.CounterService, false)]
+    [InlineData(Venue.FoodTruck, false)]
+    public void Places_where_people_pay_at_the_end_start_with_open_orders_service_and_tips(Venue venue, bool on)
+    {
+        var set = FeatureSet.Resolve(venue, [], null);
+        Assert.Equal((on, on, on), (set.OpenOrders, set.ServiceCharge, set.Tips));
     }
 
     [Fact]

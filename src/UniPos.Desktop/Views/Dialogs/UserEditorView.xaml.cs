@@ -12,6 +12,11 @@ public partial class UserEditorView : UserControl
         Loaded += (_, _) => UserBox.Focus();
     }
 
+    private void OnPinChanged(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is UserEditorViewModel vm) vm.Pin = PinBox.Password;
+    }
+
     private void OnPasswordChanged(object sender, RoutedEventArgs e)
     {
         if (DataContext is UserEditorViewModel vm) vm.Password = PasswordBox.Password;

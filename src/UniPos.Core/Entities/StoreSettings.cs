@@ -21,6 +21,15 @@ public class StoreSettings : Entity
     /// <summary>When true, shelf prices already include tax (typical for VAT regions).</summary>
     public bool PricesIncludeTax { get; set; } = true;
 
+    /// <summary>
+    /// Service charge added to eat-in orders where that feature is on, in percent of the items after discounts. Taxed like
+    /// the items.
+    /// </summary>
+    public decimal ServiceChargePercent { get; set; } = 10m;
+
+    /// <summary>The age the till asks about before selling restricted items, where the age check is on.</summary>
+    public int MinimumAge { get; set; } = 18;
+
     public string CurrencySymbol { get; set; } = "$";
     public string ReceiptFooter { get; set; } = "Thank you for your visit!";
     public int ReceiptWidth { get; set; } = 42;

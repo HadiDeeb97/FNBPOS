@@ -530,7 +530,7 @@ public class ShopSimulationTests(ITestOutputHelper output)
             var saved = (await _db.PurchaseOrders.GetAsync(order.Id))!;
             var received = saved.Lines.ToDictionary(l => l.Id, _ => 4 + _rng.Next(7));
             await _db.PurchaseOrders.ReceiveAsync(order.Id, received, _db.Manager.Id);
-            foreach (var l in saved.Lines) _stock[l.ProductId] += received[l.Id];
+            foreach (var l in saved.Lines) _stock[l.ProductId!.Value] += received[l.Id];
             Count("stock received");
         }
 
@@ -666,12 +666,12 @@ public class ShopSimulationTests(ITestOutputHelper output)
             Same("drawers' sales", shiftSales, completed.Sum(s => s.Total));
 
             // The website gets the same numbers, and the item list the same stock.
-            var builder = new OnlineReportsBuilder(_db.Factory, _db.Reports, _db.Shifts);
+            var builder = new OnlineReportsBuilder(_db.Factory, _db.Reports, _db.Shifts, _db.Orders, _db.Ingredients);
             var online = await builder.PeriodAsync("today", today);
             Same("website total", online.Totals.TotalSales, report.TotalSales);
             Same("website profit", online.Totals.GrossProfit, report.GrossProfit);
             var catalog = await builder.CatalogAsync(today);
-            var listed = catalog.SelectMany(p => p.Products).SelectMany(p => p.V).ToDictionary(v => (string)v[2]!, v => (int)v[4]!);
+            var listed = catalog.SelectMany(p => p.Items).ToDictionary(i => i.K, i => i.Q);
             foreach (var v in variants.Where(v => v.IsActive))
                 if (listed.GetValueOrDefault(v.Sku, int.MinValue) != v.StockQuantity)
                     Problem($"{when}: website item list shows {v.Sku} with {listed.GetValueOrDefault(v.Sku, int.MinValue)}, stock is {v.StockQuantity}");

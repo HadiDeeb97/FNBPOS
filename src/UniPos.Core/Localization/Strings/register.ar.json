@@ -82,7 +82,5 @@
   "Register.Tax": "الضريبة ({0:0.##}%)",
   "Register.TaxIncluded": "شامل الضريبة ({0:0.##}%)",
   "Register.ToggleBrowse": "إظهار أو إخفاء قائمة المنتجات",
-  "Register.Walkin": "زبون عابر",
-  "VariantPicker.Hint": "الأرقام تُظهر المخزون لكل مقاس ولون.",
-  "VariantPicker.Title": "اختر المقاس واللون"
+  "Register.Walkin": "زبون عابر"
 }

@@ -119,6 +119,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>Opens the first screen this user may use (the register for sellers).</summary>
     public async Task StartAsync(Type? page = null)
     {
+        page ??= LocalPreferences.Current.StartOnTables ? typeof(TablesViewModel) : null;
         var start = NavItems.FirstOrDefault(i => i.PageType == page) ?? NavItems.FirstOrDefault();
         if (start is not null) await start.NavigateCommand.ExecuteAsync(null);
         await OfferOtherDrawerAsync();
@@ -131,17 +132,23 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         AddGroup("Nav.Group.Sell",
             Nav<SalesViewModel>("Nav.Register", "", Permission.Sell),
             Nav<ReturnsViewModel>("Nav.Returns", "", Permission.ProcessReturns),
-            Nav<SalesHistoryViewModel>("Nav.SalesHistory", "", Permission.Sell),
+            Nav<TablesViewModel>("Nav.Tables", "\uE80A", Permission.Sell, Feature.Tables),
+            Nav<SalesHistoryViewModel>("Nav.SalesHistory", "", Permission.TakePayments),
             Nav<KitchenViewModel>("Nav.Kitchen", "", Permission.Sell, Feature.KitchenTickets),
-            Nav<DeliveriesViewModel>("Nav.Deliveries", "\uE7B8", Permission.Sell, Feature.Delivery),
-            Nav<ShiftViewModel>("Nav.CashDrawer", "", Permission.Sell));
+            Nav<DeliveriesViewModel>("Nav.Deliveries", "\uE7B8", Permission.TakePayments, Feature.Delivery),
+            Nav<ShiftViewModel>("Nav.CashDrawer", "", Permission.TakePayments));
         AddGroup("Nav.Group.People",
             Nav<CustomersViewModel>("Nav.Customers", "", Permission.ManageCustomers));
         AddGroup("Nav.Group.Catalog",
             Nav<ProductsViewModel>("Nav.Products", "", Permission.ViewProducts),
+            Nav<TimeRulesViewModel>("Nav.TimeRules", "\uE823", Permission.ManageProducts, Feature.HappyHour),
             Nav<ModifierGroupsViewModel>("Nav.Modifiers", "", Permission.ViewProducts),
             Nav<InventoryViewModel>("Nav.Inventory", "", Permission.ManageInventory),
             Nav<CategoriesViewModel>("Nav.Categories", "", Permission.ManageProducts));
+        AddGroup("Nav.Group.Recipes",
+            Nav<IngredientsViewModel>("Nav.Ingredients", "\uE807", Permission.ManageInventory, Feature.Recipes),
+            Nav<RecipesViewModel>("Nav.Recipes", "\uE82D", Permission.ManageProducts, Feature.Recipes),
+            Nav<WasteViewModel>("Nav.Waste", "\uE74D", Permission.ManageInventory, Feature.Recipes));
         AddGroup("Nav.Group.Purchasing",
             Nav<PurchaseOrdersViewModel>("Nav.PurchaseOrders", "", Permission.ManagePurchasing, Feature.Purchasing),
             Nav<SuppliersViewModel>("Nav.Suppliers", "", Permission.ManagePurchasing, Feature.Purchasing));
@@ -215,6 +222,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private async void OnClockTick(object? sender, EventArgs e)
     {
         OnPropertyChanged(nameof(Now));
+        // The floor plan follows the other tills while it is on screen.
+        if (CurrentPage is TablesViewModel tables) await tables.RefreshQuietlyAsync();
 
         // Every hour, re-check the license (the app may stay open for days).
         if (++_ticks % 240 == 0) await RecheckLicenseAsync();
@@ -229,6 +238,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             var features = await _features.GetAsync(Session.TillId);
             if (!features.Equals(Session.Features)) Session.Features = features;
             await RefreshKitchenBadgeAsync();
+            await _register.RefreshOpenOrdersAsync();
+            await _register.RefreshPricesAsync();
         }
         catch
         {
@@ -344,23 +355,50 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     /// <summary>Closing the app with a sale in progress: ask before its items are lost.</summary>
     public bool ConfirmLeavingCart() =>
-        !_register.HasItems || Dialogs.Confirm(Loc.T("Shell.CloseConfirmCart", _register.Items.Count));
+        !_register.HasUnsavedCart || Dialogs.Confirm(Loc.T("Shell.CloseConfirmCart", _register.Items.Count));
 
     [RelayCommand]
     private void SignOut()
     {
         IsUserMenuOpen = false;
         // Signing out clears the register, so say so when a sale is in progress (hold it with F9 to keep it).
-        if (_register.HasItems && !Dialogs.Confirm(Loc.T("Shell.SignOutConfirmCart", _register.Items.Count))) return;
+        if (_register.HasUnsavedCart && !Dialogs.Confirm(Loc.T("Shell.SignOutConfirmCart", _register.Items.Count))) return;
         if (Session.HasOpenShift)
         {
             if (!ConfirmLeavingDrawerOpen()) return;
         }
-        else if (!_register.HasItems && !Dialogs.Confirm(Loc.T("Shell.SignOutConfirm")))
+        else if (!_register.HasUnsavedCart && !Dialogs.Confirm(Loc.T("Shell.SignOutConfirm")))
         {
             return;
         }
         SignOutRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Someone else signs in with their PIN (the window is built again for them).</summary>
+    public event EventHandler<Core.Entities.User>? UserSwitched;
+
+    public bool CanTakePayments => Session.Can(Permission.TakePayments);
+
+    /// <summary>
+    /// Another person takes over this till for a moment, without the sign-in screen. The drawer stays as it is: it still
+    /// belongs to whoever runs it.
+    /// </summary>
+    [RelayCommand]
+    private void SwitchUser()
+    {
+        IsUserMenuOpen = false;
+        var dialog = new SwitchUserViewModel(Dialogs, _users, Session.User.Id);
+        if (!Dialogs.ShowDialog(dialog) || dialog.SwitchedTo is not { } user) return;
+        if (_register.HasUnsavedCart && !Dialogs.Confirm(Loc.T("Shell.SignOutConfirmCart", _register.Items.Count))) return;
+        UserSwitched?.Invoke(this, user);
+    }
+
+    [RelayCommand]
+    private void ChangePin()
+    {
+        IsUserMenuOpen = false;
+        var dialog = new OwnPinViewModel(Dialogs, _users, Session);
+        if (Dialogs.ShowDialog(dialog)) Dialogs.Toast(Loc.T(string.IsNullOrWhiteSpace(dialog.Pin) ? "Pin.Removed" : "Pin.Saved"));
     }
 
     /// <summary>
@@ -381,7 +419,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// </summary>
     private async Task OfferOtherDrawerAsync()
     {
-        if (Session.OtherDrawer is not { } drawer || !Session.Can(Permission.Sell)) return;
+        if (Session.OtherDrawer is not { } drawer || !Session.Can(Permission.TakePayments)) return;
         var name = (drawer.CurrentUser ?? drawer.User)?.FullName ?? "?";
         var keep = Dialogs.Choose(
             Loc.T("Shift.OtherDrawerOpen", name, drawer.OpenedAt.ToString("g")) + "\n\n" + Loc.T("Shift.OtherDrawerQuestion"),

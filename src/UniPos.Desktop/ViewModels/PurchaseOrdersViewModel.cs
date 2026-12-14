@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using UniPos.Core;
 using UniPos.Core.Entities;
+using UniPos.Core.Text;
 using UniPos.Data.Services;
 using UniPos.Desktop.Infrastructure;
 using UniPos.Desktop.Services;
@@ -15,7 +16,7 @@ public sealed record StatusFilter(string Label, PurchaseOrderStatus? Status);
 
 public sealed partial class PurchaseOrdersViewModel(
     IDialogService dialogs, PurchaseOrderService orders, SupplierService suppliers, ProductService products,
-    InventoryService inventory, SettingsService settings, Session session, PrintService print)
+    InventoryService inventory, IngredientService ingredients, SettingsService settings, Session session, PrintService print)
     : ViewModelBase(dialogs), IPageViewModel
 {
     public string Title => Loc.T("Nav.PurchaseOrders");
@@ -86,7 +87,7 @@ public sealed partial class PurchaseOrdersViewModel(
     [RelayCommand]
     private async Task NewAsync()
     {
-        var editor = await PurchaseOrderEditorViewModel.CreateAsync(Dialogs, orders, suppliers, products, inventory, session, null);
+        var editor = await PurchaseOrderEditorViewModel.CreateAsync(Dialogs, orders, suppliers, products, inventory, ingredients, session, null);
         if (Dialogs.ShowDialog(editor)) await RefreshAsync();
     }
 
@@ -99,7 +100,7 @@ public sealed partial class PurchaseOrdersViewModel(
             Dialogs.Warning(Loc.T("Purchasing.OnlyOpenEditable"));
             return;
         }
-        var editor = await PurchaseOrderEditorViewModel.CreateAsync(Dialogs, orders, suppliers, products, inventory, session, Detail);
+        var editor = await PurchaseOrderEditorViewModel.CreateAsync(Dialogs, orders, suppliers, products, inventory, ingredients, session, Detail);
         if (Dialogs.ShowDialog(editor)) await RefreshAsync();
     }
 
@@ -146,9 +147,42 @@ public sealed partial class PurchaseOrdersViewModel(
     }
 }
 
-public sealed partial class PoLineViewModel(Product variant, int quantity, decimal unitCost) : ObservableObject
+/// <summary>What can be ordered from a supplier: a counted item, or packs of an ingredient.</summary>
+public sealed class PoItem
 {
-    public Product Variant { get; } = variant;
+    public PoItem(Product product)
+    {
+        (Product, Name, Detail, Stock, Cost) = (product, product.Name, product.Sku, product.StockQuantity.ToString("N0"), product.Cost);
+        // Enough to get back to twice the reorder level.
+        Suggested = Math.Max(1, product.ReorderLevel * 2 - Math.Max(0, product.StockQuantity));
+    }
+
+    public PoItem(Ingredient ingredient)
+    {
+        (Ingredient, Name, Stock) = (ingredient, ingredient.Name, QuantityText.Format(ingredient.Stock, ingredient.Unit));
+        Detail = PackText.Describe(ingredient.PackName, ingredient.PackSize, ingredient.Unit);
+        Cost = Money.Round(ingredient.PackCost);
+        Suggested = (int)Math.Clamp(Math.Ceiling((ingredient.ReorderLevel * 2 - Math.Max(0, ingredient.Stock)) / ingredient.PackSize), 1, 100_000);
+    }
+
+    public Product? Product { get; }
+    public Ingredient? Ingredient { get; }
+    public string Name { get; }
+
+    /// <summary>The item's code, or what a pack of the ingredient holds.</summary>
+    public string Detail { get; }
+    public string Stock { get; }
+
+    /// <summary>The cost of one, or of a pack.</summary>
+    public decimal Cost { get; }
+    public int Suggested { get; }
+
+    public bool IsSameAs(PoItem other) => Product?.Id == other.Product?.Id && Ingredient?.Id == other.Ingredient?.Id;
+}
+
+public sealed partial class PoLineViewModel(PoItem item, int quantity, decimal unitCost) : ObservableObject
+{
+    public PoItem Item { get; } = item;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LineTotal))]
@@ -168,28 +202,30 @@ public sealed partial class PurchaseOrderEditorViewModel : DialogViewModelBase
     private readonly PurchaseOrderService _orders;
     private readonly ProductService _products;
     private readonly InventoryService _inventory;
+    private readonly IngredientService _ingredients;
     private readonly Session _session;
     private readonly int _id;
 
     private PurchaseOrderEditorViewModel(IDialogService dialogs, PurchaseOrderService orders, ProductService products,
-        InventoryService inventory, Session session, PurchaseOrder? order) : base(dialogs)
+        InventoryService inventory, IngredientService ingredients, Session session, PurchaseOrder? order) : base(dialogs)
     {
         _orders = orders;
         _products = products;
         _inventory = inventory;
+        _ingredients = ingredients;
         _session = session;
         _id = order?.Id ?? 0;
         OrderNumber = order?.OrderNumber ?? Loc.T("Purchasing.NewNumber");
         ExpectedDate = order?.ExpectedDate ?? DateTime.Today.AddDays(14);
         Notes = order?.Notes;
         foreach (var line in order?.Lines ?? [])
-            AddLine(new PoLineViewModel(line.Product!, line.QuantityOrdered, line.UnitCost));
+            AddLine(new PoLineViewModel(line.Ingredient is { } i ? new PoItem(i) : new PoItem(line.Product!), line.QuantityOrdered, line.UnitCost));
     }
 
     public static async Task<PurchaseOrderEditorViewModel> CreateAsync(IDialogService dialogs, PurchaseOrderService orders, SupplierService suppliers,
-        ProductService products, InventoryService inventory, Session session, PurchaseOrder? order)
+        ProductService products, InventoryService inventory, IngredientService ingredients, Session session, PurchaseOrder? order)
     {
-        var vm = new PurchaseOrderEditorViewModel(dialogs, orders, products, inventory, session, order)
+        var vm = new PurchaseOrderEditorViewModel(dialogs, orders, products, inventory, ingredients, session, order)
         {
             // The order's own supplier stays selectable even if deactivated since (otherwise saving switches supplier).
             Suppliers = (await suppliers.GetAllAsync(includeInactive: true)).Where(s => s.IsActive || s.Id == order?.SupplierId).ToList(),
@@ -207,8 +243,8 @@ public sealed partial class PurchaseOrderEditorViewModel : DialogViewModelBase
     [ObservableProperty] public partial DateTime? ExpectedDate { get; set; }
     [ObservableProperty] public partial string? Notes { get; set; }
     [ObservableProperty] public partial string SearchText { get; set; } = "";
-    [ObservableProperty] public partial List<Product> SearchResults { get; set; } = [];
-    [ObservableProperty] public partial Product? SelectedResult { get; set; }
+    [ObservableProperty] public partial List<PoItem> SearchResults { get; set; } = [];
+    [ObservableProperty] public partial PoItem? SelectedResult { get; set; }
 
     public decimal Total => Lines.Sum(l => l.LineTotal);
     public int TotalUnits => Lines.Sum(l => l.Quantity);
@@ -244,9 +280,13 @@ public sealed partial class PurchaseOrderEditorViewModel : DialogViewModelBase
         }
         try
         {
-            Func<CancellationToken, Task<List<Product>>> load = async ct =>
-                (await _products.FindByCodeAsync(text, ct) is { } exact ? [exact] : await _products.SearchItemsAsync(text, 200, ct)).Where(p => p.TrackStock).ToList();
-            Action<List<Product>> apply = found =>
+            Func<CancellationToken, Task<List<PoItem>>> load = async ct =>
+            {
+                List<Product> items = await _products.FindByCodeAsync(text, ct) is { } exact ? [exact] : await _products.SearchItemsAsync(text, 200, ct);
+                var found = _session.Features.Recipes ? await _ingredients.GetAsync(text, ct: ct) : [];
+                return [.. found.Select(i => new PoItem(i)), .. items.Where(p => p.TrackStock).Select(p => new PoItem(p))];
+            };
+            Action<List<PoItem>> apply = found =>
             {
                 SearchResults = found;
                 SelectedResult = found.FirstOrDefault();
@@ -260,13 +300,13 @@ public sealed partial class PurchaseOrderEditorViewModel : DialogViewModelBase
     }
 
     [RelayCommand]
-    private void AddResult(Product? variant)
+    private void AddResult(PoItem? item)
     {
-        variant ??= SelectedResult;
-        if (variant is null) return;
-        var existing = Lines.FirstOrDefault(l => l.Variant.Id == variant.Id);
+        item ??= SelectedResult;
+        if (item is null) return;
+        var existing = Lines.FirstOrDefault(l => l.Item.IsSameAs(item));
         if (existing is not null) existing.Quantity++;
-        else AddLine(new PoLineViewModel(variant, 1, variant.Cost));
+        else AddLine(new PoLineViewModel(item, 1, item.Cost));
     }
 
     [RelayCommand]
@@ -279,20 +319,17 @@ public sealed partial class PurchaseOrderEditorViewModel : DialogViewModelBase
     private Task AddLowStockAsync() => RunAsync(async () =>
     {
         if (SelectedSupplier is null) throw new BusinessRuleException(Loc.T("Purchasing.ChooseSupplierFirst"));
-        var low = (await _inventory.GetStockAsync(lowStockOnly: true))
-            .Where(v => v.SupplierId == SelectedSupplier.Id)
-            .ToList();
+        var items = (await _inventory.GetStockAsync(lowStockOnly: true)).Where(v => v.SupplierId == SelectedSupplier.Id);
+        var ingredients = _session.Features.Recipes
+            ? (await _ingredients.GetAsync(lowOnly: true)).Where(i => i.SupplierId == SelectedSupplier.Id)
+            : [];
+        List<PoItem> low = [.. ingredients.Select(i => new PoItem(i)), .. items.Select(v => new PoItem(v))];
         if (low.Count == 0)
         {
             Dialogs.Toast(Loc.T("Purchasing.NoLowStock", SelectedSupplier.Name), ToastKind.Info);
             return;
         }
-        foreach (var v in low.Where(v => Lines.All(l => l.Variant.Id != v.Id)))
-        {
-            // Order enough to get back to twice the reorder level.
-            var qty = Math.Max(1, v.ReorderLevel * 2 - Math.Max(0, v.StockQuantity));
-            AddLine(new PoLineViewModel(v, qty, v.Cost));
-        }
+        foreach (var item in low.Where(i => Lines.All(l => !l.Item.IsSameAs(i)))) AddLine(new PoLineViewModel(item, item.Suggested, item.Cost));
     });
 
     [RelayCommand]
@@ -312,7 +349,10 @@ public sealed partial class PurchaseOrderEditorViewModel : DialogViewModelBase
             SupplierId = SelectedSupplier.Id,
             ExpectedDate = ExpectedDate,
             Notes = Notes,
-            Lines = Lines.Select(l => new PurchaseOrderLine { ProductId = l.Variant.Id, QuantityOrdered = l.Quantity, UnitCost = l.UnitCost }).ToList(),
+            Lines = Lines.Select(l => new PurchaseOrderLine
+            {
+                ProductId = l.Item.Product?.Id, IngredientId = l.Item.Ingredient?.Id, QuantityOrdered = l.Quantity, UnitCost = l.UnitCost,
+            }).ToList(),
         }, _session.User.Id);
         Close(true);
     });
@@ -359,7 +399,7 @@ public sealed partial class ReceivePurchaseOrderViewModel(IDialogService dialogs
         if (quantities.Count == 0) throw new BusinessRuleException(Loc.T("Purchasing.EnterQuantities"));
         var over = Lines.Where(l => l.ReceiveNow > l.Line.QuantityOutstanding).ToList();
         if (over.Count > 0 && !Dialogs.Confirm(Loc.T("Purchasing.OverReceiveConfirm",
-                string.Join("\n", over.Select(l => $"{l.Line.Product?.Name}: {l.ReceiveNow} / {l.Line.QuantityOutstanding}")))))
+                string.Join("\n", over.Select(l => $"{l.Line.ItemName}: {l.ReceiveNow} / {l.Line.QuantityOutstanding}")))))
             return;
         var result = await orders.ReceiveAsync(order.Id, quantities, session.User.Id, UpdateCosts, allowOverReceipt: over.Count > 0);
         Dialogs.Toast(Loc.T("Purchasing.Booked", quantities.Values.Sum(), Loc.EnumText(result.Status)));

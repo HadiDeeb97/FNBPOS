@@ -82,7 +82,5 @@
   "Register.Tax": "Tax ({0:0.##}%)",
   "Register.TaxIncluded": "Tax included ({0:0.##}%)",
   "Register.ToggleBrowse": "Show or hide the product list",
-  "Register.Walkin": "Walk-in customer",
-  "VariantPicker.Hint": "Numbers show the stock of each size and colour.",
-  "VariantPicker.Title": "Choose size and colour"
+  "Register.Walkin": "Walk-in customer"
 }

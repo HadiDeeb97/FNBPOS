@@ -1,6 +1,7 @@
 using UniPos.Core.Entities;
 using UniPos.Core.Localization;
 using UniPos.Core.Menu;
+using UniPos.Core.Pricing;
 using UniPos.Desktop.Converters;
 using UniPos.Desktop.Infrastructure;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -79,9 +80,11 @@ public sealed class GroupChoice
 public sealed partial class ModifierPickerViewModel : DialogViewModelBase
 {
     private readonly Product _product;
+    private readonly MenuPricing _pricing;
 
-    public ModifierPickerViewModel(IDialogService dialogs, Product product) : base(dialogs)
+    public ModifierPickerViewModel(IDialogService dialogs, Product product, MenuPricing pricing) : base(dialogs)
     {
+        _pricing = pricing;
         _product = product;
         Groups = ModifierRules.ActiveGroups(product).Select(g => new GroupChoice(g, Refresh)).ToList();
         Refresh();
@@ -106,7 +109,7 @@ public sealed partial class ModifierPickerViewModel : DialogViewModelBase
     private void Refresh()
     {
         Problem = ModifierRules.Problem(_product, PickedIds);
-        PriceText = CurrencyFormat.Format(ModifierRules.Price(_product, Picked));
+        PriceText = CurrencyFormat.Format(_pricing.Price(_product, Picked).Price);
     }
 
     [RelayCommand(CanExecute = nameof(CanAdd))]

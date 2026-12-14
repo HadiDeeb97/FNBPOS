@@ -343,6 +343,7 @@ public partial class App : Application
         // The register keeps its cart while you visit other screens.
         services.AddSingleton<SalesViewModel>();
         services.AddSingleton<CustomerDisplayViewModel>();
+        services.AddTransient<TablesViewModel>();
         services.AddTransient<ReturnsViewModel>();
         services.AddTransient<DeliveriesViewModel>();
         services.AddTransient<KitchenViewModel>();
@@ -350,10 +351,14 @@ public partial class App : Application
         services.AddTransient<CustomersViewModel>();
         services.AddTransient<ProductsViewModel>();
         services.AddTransient<InventoryViewModel>();
+        services.AddTransient<IngredientsViewModel>();
+        services.AddTransient<RecipesViewModel>();
+        services.AddTransient<WasteViewModel>();
         services.AddTransient<PurchaseOrdersViewModel>();
         services.AddTransient<SuppliersViewModel>();
         services.AddTransient<CategoriesViewModel>();
         services.AddTransient<ModifierGroupsViewModel>();
+        services.AddTransient<TimeRulesViewModel>();
         services.AddTransient<ShiftViewModel>();
         services.AddTransient<ReportsViewModel>();
         services.AddTransient<UsersViewModel>();
@@ -425,10 +430,17 @@ public partial class App : Application
         var main = new MainWindow { DataContext = vm };
         var next = AfterMain.Exit;
         var resetLayout = false;
+        Core.Entities.User? switchTo = null;
 
         vm.SignOutRequested += (_, _) =>
         {
             next = AfterMain.SignIn;
+            main.Close();
+        };
+        vm.UserSwitched += (_, user) =>
+        {
+            switchTo = user;
+            next = AfterMain.SwitchUser;
             main.Close();
         };
         vm.LanguageChangeRequested += (_, language) =>
@@ -459,6 +471,11 @@ public partial class App : Application
                     session.SignOut();
                     Dispatcher.BeginInvoke(ShowLogin);
                     break;
+                case AfterMain.SwitchUser:
+                    Services.GetRequiredService<NavigationService>().Reset();
+                    session.SignOut();
+                    Dispatcher.BeginInvoke(() => SwitchToAsync(switchTo!));
+                    break;
                 case AfterMain.Rebuild:
                     // Closing saved the current sizes; forget them only after that.
                     if (resetLayout) LayoutMemory.ResetAll();
@@ -476,10 +493,34 @@ public partial class App : Application
         _ = vm.StartAsync(startPage);
     }
 
+    /// <summary>The main window again for the person who typed their PIN, with their own drawer, rights and language.</summary>
+    private async Task SwitchToAsync(Core.Entities.User user)
+    {
+        var session = Services.GetRequiredService<Session>();
+        try
+        {
+            var till = await Services.GetRequiredService<ShiftService>().GetTillShiftAsync(user.Id, session.TillId, session.TillName);
+            session.Features = await Services.GetRequiredService<FeatureService>().GetAsync(session.TillId);
+            session.CurrentUser = user;
+            session.CurrentShift = till.IsMine ? till.Shift : null;
+            session.OtherDrawer = till.IsOtherCashiers ? till.Shift : null;
+        }
+        catch (Exception ex)
+        {
+            session.SignOut();
+            Services.GetRequiredService<IDialogService>().Error(Loc.T("Common.SomethingWentWrong"), ex);
+            ShowLogin();
+            return;
+        }
+        if (user.PreferredLanguage is { } preferred) SetLanguage(preferred);
+        ShowMain(startPage: null);
+    }
+
     private enum AfterMain
     {
         Exit,
         SignIn,
+        SwitchUser,
         Rebuild,
     }
 

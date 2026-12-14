@@ -153,6 +153,10 @@
                                            Foreground="{StaticResource SuccessBrush}" />
                                 <TextBlock Text="{l:T Display.Discount}" Style="{StaticResource RowLabel}" Foreground="{StaticResource SuccessBrush}" />
                             </DockPanel>
+                            <DockPanel Margin="0,4" Visibility="{Binding Sales.Totals.ServiceCharge, Converter={StaticResource HasValueToVis}}">
+                                <TextBlock Text="{Binding Sales.Totals.ServiceCharge, Converter={StaticResource Money}}" Style="{StaticResource RowValue}" />
+                                <TextBlock Text="{Binding Sales.ServiceChargeLabel}" Style="{StaticResource RowLabel}" />
+                            </DockPanel>
                             <DockPanel Margin="0,4" Visibility="{Binding Sales.Totals.TaxTotal, Converter={StaticResource HasValueToVis}}">
                                 <TextBlock Text="{Binding Sales.Totals.TaxTotal, Converter={StaticResource Money}}" Style="{StaticResource RowValue}" />
                                 <TextBlock Text="{Binding Sales.TaxLabel}" Style="{StaticResource RowLabel}" />
