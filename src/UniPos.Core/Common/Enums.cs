@@ -5,6 +5,9 @@ public enum UserRole
     Cashier = 0,
     Manager = 1,
     Admin = 2,
+
+    /// <summary>Takes orders and prints bills; someone else takes the payment.</summary>
+    Waiter = 3,
 }
 
 public enum SaleStatus
@@ -157,6 +160,25 @@ public enum OrderStatus
     /// <summary>Paid: it became a sale.</summary>
     Paid = 1,
     Cancelled = 2,
+
+    /// <summary>Joined to another table's order, which has its items now.</summary>
+    Merged = 3,
+}
+
+/// <summary>When in the meal an item is served.</summary>
+public enum Course
+{
+    /// <summary>Whenever it is ready (drinks, or a place that doesn't serve in courses).</summary>
+    None = 0,
+    Starter = 1,
+    Main = 2,
+    Dessert = 3,
+}
+
+public enum TableShape
+{
+    Square = 0,
+    Round = 1,
 }
 
 /// <summary>What a kitchen ticket tells the station.</summary>
@@ -167,6 +189,12 @@ public enum TicketKind
 
     /// <summary>Don't make these items: they were taken off the order.</summary>
     Void = 1,
+
+    /// <summary>The order sits at another table now; what was sent before goes there.</summary>
+    Moved = 2,
+
+    /// <summary>Make these items now: they were on hold until the table was ready for them.</summary>
+    Fire = 3,
 }
 
 /// <summary>Where a sale came from.</summary>

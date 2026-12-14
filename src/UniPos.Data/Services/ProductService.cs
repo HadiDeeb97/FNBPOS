@@ -239,6 +239,7 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
         await using var db = await factory.CreateDbContextAsync(ct);
         if (await db.Products.AnyAsync(ct) || await db.Categories.AnyAsync(ct)) throw new BusinessRuleException(Loc.T("Err.MenuNotEmpty"));
         Seeding.SampleMenus.Add(db, venue);
+        if (venue == Venue.Restaurant && !await db.DiningTables.AnyAsync(ct)) Seeding.SampleMenus.AddFloorPlan(db);
         await db.SaveChangesAsync(ct);
     }
 

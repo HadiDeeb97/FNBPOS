@@ -1,0 +1,17 @@
+<UserControl x:Class="UniPos.Desktop.Views.Dialogs.OwnPinView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:UniPos.Desktop.Localization"
+             Width="400">
+    <StackPanel>
+        <TextBlock Text="{Binding Hint}" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
+        <TextBlock Text="{l:T Pin.Password}" Style="{StaticResource FieldLabel}" />
+        <PasswordBox x:Name="PasswordBox" PasswordChanged="OnPasswordChanged" />
+        <TextBlock Text="{l:T Pin.New}" Style="{StaticResource FieldLabel}" />
+        <PasswordBox x:Name="PinBox" PasswordChanged="OnPinChanged" MaxLength="8" />
+        <StackPanel Style="{StaticResource DialogFooter}">
+            <Button Content="{l:T Common.Cancel}" Command="{Binding CancelCommand}" IsCancel="True" />
+            <Button Content="{l:T Common.Save}" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" IsDefault="True" Margin="0" MinWidth="90" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

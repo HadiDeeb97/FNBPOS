@@ -19,6 +19,9 @@ internal sealed record PricedLine(
     /// <summary>What one brought in when a manager approved it below cost (items of an open order).</summary>
     public decimal? BelowCostApprovedAt { get; init; }
 
+    public Course Course { get; init; }
+    public bool Hold { get; init; }
+
     public CartLineInput ToInput() => new(Charged, Quantity, DiscountType, DiscountValue);
 
     public static PricedLine FromOrder(OrderLine l) => new(
@@ -26,7 +29,7 @@ internal sealed record PricedLine(
         l.Modifiers.OrderBy(m => m.Id).Select(m => new PickedOption(m.ModifierId, m.GroupName, m.Name, m.Price, m.Cost)).ToList(),
         l.Note, l.Quantity, l.MenuPrice, l.UnitPrice, l.UnitCost, l.DiscountType, l.DiscountValue)
     {
-        BelowCostApprovedAt = l.BelowCostApprovedAt,
+        BelowCostApprovedAt = l.BelowCostApprovedAt, Course = l.Course, Hold = l.IsHeld,
     };
 }
 
@@ -64,7 +67,7 @@ internal static class Checkout
                 p, p.Name, ModifierRules.Describe(options),
                 options.Select(o => new PickedOption(o.Id, o.ModifierGroup!.Name, o.Name, o.Price, o.Cost)).ToList(),
                 QueryHelpers.Clean(line.Note), line.Quantity, menuPrice, typed ?? menuPrice, ModifierRules.Cost(p, options),
-                line.DiscountType, line.DiscountValue));
+                line.DiscountType, line.DiscountValue) { Course = line.Course, Hold = line.Hold });
         }
         return priced;
     }
@@ -143,5 +146,5 @@ internal static class Checkout
     }
 
     public static (Product, KitchenTicketLine) TicketLine(PricedLine l) =>
-        (l.Product, new KitchenTicketLine { ProductName = l.Name, Options = l.OptionsText, Note = l.Note, Quantity = l.Quantity });
+        (l.Product, new KitchenTicketLine { ProductName = l.Name, Options = l.OptionsText, Note = l.Note, Course = l.Course, Quantity = l.Quantity });
 }

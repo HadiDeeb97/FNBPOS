@@ -38,7 +38,9 @@ public static class ReceiptFormatter
         if (doc.Number.Length > 0) lines.Add(Pair(R("Receipt.No"), doc.Number, width));
         if (!string.IsNullOrWhiteSpace(doc.OrderName)) lines.Add(Pair(R("Receipt.OrderName"), doc.OrderName, width));
         lines.Add(Pair(R("Receipt.Date"), DateText.DateTime(doc.Date), width));
-        lines.Add(Pair(R("Receipt.Cashier"), doc.Cashier, width));
+        if (doc.Cashier.Length > 0) lines.Add(Pair(R("Receipt.Cashier"), doc.Cashier, width));
+        if (!string.IsNullOrWhiteSpace(doc.ServerName)) lines.Add(Pair(R("Receipt.Server"), doc.ServerName, width));
+        if (doc.Guests is { } guests) lines.Add(Pair(R("Receipt.Guests"), guests.ToString(), width));
         if (!string.IsNullOrWhiteSpace(doc.Customer)) lines.Add(Pair(R("Receipt.Customer"), doc.Customer, width));
         if (!string.IsNullOrWhiteSpace(doc.Reference)) lines.Add(Pair(R("Receipt.Ref"), doc.Reference, width));
         lines.Add(rule);

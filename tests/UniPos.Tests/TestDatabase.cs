@@ -37,6 +37,7 @@ public sealed class TestDatabase : IAsyncDisposable
     public ModifierService Modifiers { get; }
     public KitchenService Kitchen { get; }
     public OrderService Orders { get; }
+    public FloorPlanService Floor { get; }
 
     public User Admin { get; private set; } = null!;
     public User Cashier { get; private set; } = null!;
@@ -65,6 +66,7 @@ public sealed class TestDatabase : IAsyncDisposable
         Modifiers = new ModifierService(Factory);
         Kitchen = new KitchenService(Factory);
         Orders = new OrderService(Factory);
+        Floor = new FloorPlanService(Factory);
     }
 
     public static async Task<TestDatabase> CreateAsync(Action<StoreSettings>? configure = null)

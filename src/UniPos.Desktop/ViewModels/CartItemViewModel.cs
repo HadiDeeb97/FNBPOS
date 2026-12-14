@@ -23,6 +23,7 @@ public sealed partial class CartItemViewModel : ObservableObject
         TrackStock = product.TrackStock;
         StockOnHand = product.StockQuantity;
         Quantity = quantity;
+        Course = UsualCourse = product.Category?.Course ?? Course.None;
     }
 
     /// <summary>An item already on an open order, at the price it was ordered at: its quantity only changes by taking it off.</summary>
@@ -42,6 +43,7 @@ public sealed partial class CartItemViewModel : ObservableObject
         DiscountType = line.DiscountType;
         DiscountValue = line.DiscountValue;
         BelowCostApprovedAt = line.BelowCostApprovedAt;
+        Course = UsualCourse = line.Course;
         _sent = line;
     }
 
@@ -50,8 +52,35 @@ public sealed partial class CartItemViewModel : ObservableObject
     /// <summary>The open order's line this shows; null for an item not sent yet.</summary>
     public int? OrderLineId { get; }
 
-    /// <summary>Already sent to the kitchen with an open order.</summary>
+    /// <summary>Already on an open order: sent to the kitchen, or on hold there (<see cref="IsHeld"/>).</summary>
     public bool IsSent => OrderLineId is not null;
+
+    /// <summary>On the open order but waiting for its course: the kitchen doesn't have it yet.</summary>
+    public bool IsHeld => _sent is { IsHeld: true };
+    public bool IsAtKitchen => IsSent && !IsHeld;
+
+    // ---- Course ----
+
+    private Course UsualCourse { get; }
+
+    /// <summary>When it is served; starts as its category's.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CourseText), nameof(HasCourse))]
+    public partial Course Course { get; set; }
+
+    public string CourseText => Loc.EnumText(Course);
+    public bool HasCourse => Course != Course.None;
+
+    /// <summary>Send now (false) or hold (true) as the waiter chose; null: what its course suggests.</summary>
+    [ObservableProperty]
+    public partial bool? HoldChoice { get; set; }
+
+    /// <summary>A new item that will wait for its course when the order is sent (worked out by the register).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HoldText))]
+    public partial bool WillHold { get; set; }
+
+    public string HoldText => Loc.T(WillHold ? "Orders.HeldItem" : "Orders.SendNow");
 
     /// <summary>Its price or discount was changed here since the order was saved.</summary>
     public bool IsEdited => _sent is { } line
@@ -70,7 +99,7 @@ public sealed partial class CartItemViewModel : ObservableObject
 
     /// <summary>The same item with the same options and no note of its own: another one goes on this line.</summary>
     public bool IsSame(int productId, IReadOnlyCollection<int> optionIds) =>
-        !IsSent && ProductId == productId && Note is null && OptionIds.Count == optionIds.Count && OptionIds.All(optionIds.Contains);
+        !IsSent && Course == UsualCourse && HoldChoice is null && ProductId == productId && Note is null && OptionIds.Count == optionIds.Count && OptionIds.All(optionIds.Contains);
 
     /// <summary>A note for the kitchen on this item ("well done"); printed on its ticket.</summary>
     [ObservableProperty]

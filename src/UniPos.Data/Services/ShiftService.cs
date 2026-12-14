@@ -1,5 +1,6 @@
 using UniPos.Core;
 using UniPos.Core.Entities;
+using UniPos.Core.Security;
 using Microsoft.EntityFrameworkCore;
 using UniPos.Core.Localization;
 
@@ -67,6 +68,9 @@ public sealed record ShiftSummary
 
     /// <summary>Tips already paid out of the drawer (when the shift was closed).</summary>
     public decimal TipsPaidOut { get; init; }
+
+    /// <summary>Whose tips those are: each server's share, biggest first.</summary>
+    public IReadOnlyList<NamedAmount> TipsByServer { get; init; } = [];
 
     /// <summary>
     /// Tips to take out of the drawer before counting it: closing the shift records them as paid out. Not more than the
@@ -139,6 +143,7 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
         if (shift.Status != ShiftStatus.Open) throw new BusinessRuleException(Loc.T("Err.ShiftAlreadyClosed"));
         if (shift.RunningUserId != userId)
         {
+            await EnsureRunsDrawersAsync(db, userId, ct);
             await EnsureNoOtherDrawerAsync(db, userId, shiftId, ct);
             db.ShiftHandovers.Add(new ShiftHandover { ShiftId = shift.Id, FromUserId = shift.RunningUserId, ToUserId = userId, At = DateTime.Now });
             shift.CurrentUserId = userId;
@@ -156,6 +161,13 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
 
     private static IQueryable<Shift> OpenShifts(PosDbContext db) =>
         db.Shifts.AsNoTracking().Include(s => s.User).Include(s => s.CurrentUser).Where(s => s.Status == ShiftStatus.Open);
+
+    /// <summary>Waiters have no drawer of their own.</summary>
+    private static async Task EnsureRunsDrawersAsync(PosDbContext db, int userId, CancellationToken ct)
+    {
+        var role = await db.Users.Where(u => u.Id == userId).Select(u => (UserRole?)u.Role).FirstOrDefaultAsync(ct);
+        if (role is { } r && !Permissions.Has(r, Permission.TakePayments)) throw new BusinessRuleException(Loc.T("Err.WaitersCantPay"));
+    }
 
     /// <summary>A cashier runs one drawer at a time.</summary>
     private static async Task EnsureNoOtherDrawerAsync(PosDbContext db, int userId, int? exceptShiftId, CancellationToken ct)
@@ -185,6 +197,7 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
     {
         if (openingFloat < 0 || openingFloatLbp < 0) throw new BusinessRuleException(Loc.T("Err.FloatNegative"));
         await using var db = await factory.CreateDbContextAsync(ct);
+        await EnsureRunsDrawersAsync(db, userId, ct);
         await EnsureNoOtherDrawerAsync(db, userId, null, ct);
         if (tillId is not null)
         {
@@ -316,6 +329,8 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
         var sales = await db.Sales.AsNoTracking()
             .Include(s => s.Lines)
             .Include(s => s.Payments)
+            .Include(s => s.Server)
+            .Include(s => s.User)
             .AsSplitQuery()
             .Where(s => s.ShiftId == shiftId)
             .ToListAsync(ct);
@@ -387,6 +402,10 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
             PayIns = payIns,
             CardTips = cardTips,
             TipsPaidOut = tipsPaidOut,
+            TipsByServer = completed.Where(s => s.TipTotal > 0)
+                .GroupBy(s => s.ServerId ?? s.UserId)
+                .Select(g => new NamedAmount((g.First().Server ?? g.First().User)?.FullName ?? "?", 0, g.Sum(s => s.TipTotal), g.Count()))
+                .OrderByDescending(t => t.Amount).ToList(),
             TipsToPayOut = tipsToPayOut,
             ServiceCharges = completed.Sum(s => s.ServiceCharge),
             OpenOrders = openOrders,

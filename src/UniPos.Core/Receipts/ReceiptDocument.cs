@@ -25,6 +25,10 @@ public sealed record ReceiptDocument
 
     /// <summary>What an open order is called ("Rami"), on its bill; null for none.</summary>
     public string? OrderName { get; init; }
+
+    /// <summary>Who served the table, and how many sat at it; null for none.</summary>
+    public string? ServerName { get; init; }
+    public int? Guests { get; init; }
     public string? StoreAddress { get; init; }
     public string? StorePhone { get; init; }
     public string? TaxNumber { get; init; }

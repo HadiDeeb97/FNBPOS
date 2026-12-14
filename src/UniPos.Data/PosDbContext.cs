@@ -16,6 +16,8 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
     public DbSet<Station> Stations => Set<Station>();
     public DbSet<KitchenTicket> KitchenTickets => Set<KitchenTicket>();
     public DbSet<KitchenTicketLine> KitchenTicketLines => Set<KitchenTicketLine>();
+    public DbSet<DiningArea> DiningAreas => Set<DiningArea>();
+    public DbSet<DiningTable> DiningTables => Set<DiningTable>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
     public DbSet<OrderLineModifier> OrderLineModifiers => Set<OrderLineModifier>();
@@ -65,6 +67,8 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             e.HasIndex(x => x.Username).IsUnique();
             e.Property(x => x.FullName).HasMaxLength(100).IsRequired();
             e.Property(x => x.PreferredLanguage).HasMaxLength(10);
+            e.Property(x => x.PinHash).HasMaxLength(200);
+            e.Ignore(x => x.HasPin);
         });
 
         b.Entity<Category>(e =>
@@ -131,7 +135,8 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             e.HasIndex(x => x.PrintedAt);
             e.Property(x => x.CallName).HasMaxLength(60);
             e.Property(x => x.PrintError).HasMaxLength(500);
-            e.Property(x => x.VoidReason).HasMaxLength(200);
+            e.Property(x => x.Detail).HasMaxLength(200);
+            e.Property(x => x.ServerName).HasMaxLength(100);
             e.HasOne(x => x.Order).WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
             // A sale deleted for good takes its tickets with it.
             e.HasOne(x => x.Sale).WithMany().HasForeignKey(x => x.SaleId).OnDelete(DeleteBehavior.Cascade);
@@ -174,6 +179,26 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             e.HasMany(x => x.Voids).WithOne(v => v.Order).HasForeignKey(v => v.OrderId).OnDelete(DeleteBehavior.Cascade);
             e.Ignore(x => x.ServiceChargeRemoved);
             e.Ignore(x => x.ItemCount);
+            e.Ignore(x => x.NextHeldCourse);
+            e.HasOne(x => x.Server).WithMany().HasForeignKey(x => x.ServerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Table).WithMany().HasForeignKey(x => x.TableId).OnDelete(DeleteBehavior.Restrict);
+            // Two waiters seating the same table at once: the second is refused. Bills split from an order share its table.
+            e.HasIndex(x => x.TableId).IsUnique().HasDatabaseName("IX_Orders_BusyTable")
+                .HasFilter("[TableId] IS NOT NULL AND [Status] = 0 AND [SplitFromOrderId] IS NULL");
+        });
+
+        b.Entity<DiningArea>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(60).IsRequired();
+            e.HasMany(x => x.Tables).WithOne(t => t.Area).HasForeignKey(t => t.AreaId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<DiningTable>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(Services.FloorPlanService.MaxNameLength).UseCollation(CaseInsensitive).IsRequired();
+            e.HasIndex(x => x.Name).IsUnique().HasFilter("[IsActive] = 1");
+            e.Ignore(x => x.Width);
+            e.Ignore(x => x.Height);
         });
 
         b.Entity<OrderLine>(e =>
@@ -250,6 +275,8 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             // Each number once a day: two tills taking the same number at once, the second save fails and takes the next.
             e.HasIndex(x => new { x.OrderDay, x.OrderNumber }).IsUnique().HasFilter("[OrderNumber] IS NOT NULL");
             e.Property(x => x.CallName).HasMaxLength(60);
+            e.Property(x => x.TableName).HasMaxLength(40);
+            e.HasOne(x => x.Server).WithMany().HasForeignKey(x => x.ServerId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.DeliveryReference).HasMaxLength(100).UseCollation(CaseInsensitive);
             e.HasIndex(x => x.DeliveryReference);
             e.HasOne(x => x.DeliverySettlement).WithMany(d => d.Sales).HasForeignKey(x => x.DeliverySettlementId).OnDelete(DeleteBehavior.Restrict);

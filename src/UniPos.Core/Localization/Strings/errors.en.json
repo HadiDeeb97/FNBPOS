@@ -64,7 +64,7 @@
   "Err.LogoUnreadable": "That file isn't a picture the app can read. Use a PNG, JPG, BMP or GIF.",
   "Err.LoyaltyDisabled": "Loyalty redemption is disabled.",
   "Err.LoyaltyNegative": "Loyalty values cannot be negative.",
-  "Err.ManagerCashiersOnly": "Managers can only add and edit cashier accounts. Ask an admin for manager or admin accounts.",
+  "Err.ManagerCashiersOnly": "Managers can only add and edit cashier and waiter accounts. Ask an admin for manager or admin accounts.",
   "Err.NeedAdmin": "There must be at least one active administrator.",
   "Err.NeedVariant": "Add at least one size/colour variant.",
   "Err.NoDefaultBackupFolder": "SQL Server did not report a default backup folder. Set a backup folder in Settings.",

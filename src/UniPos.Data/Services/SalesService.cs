@@ -38,6 +38,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         var settings = await db.Settings.AsNoTracking().OrderBy(s => s.Id).FirstOrDefaultAsync(ct) ?? new StoreSettings();
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.UserId && u.IsActive, ct)
                    ?? throw new BusinessRuleException(Loc.T("Err.CashierInactive"));
+        if (!Permissions.Has(user.Role, Permission.TakePayments)) throw new BusinessRuleException(Loc.T("Err.WaitersCantPay"));
         var features = await FeatureService.ReadAsync(db, request.TillId, ct);
         if (request.Channel != SalesChannel.InStore && !features.Delivery)
             throw new BusinessRuleException(Loc.T("Err.DeliveryOff"));
@@ -61,6 +62,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         var priced = order is not null
             ? order.Lines.Select(PricedLine.FromOrder).ToList()
             : await Checkout.PriceAsync(db, request.Lines, ct);
+        if (order?.Lines.FirstOrDefault(l => l.IsHeld) is { } held) throw new BusinessRuleException(Loc.T("Err.ItemsOnHold", held.ProductName));
         if (priced.Count == 0) throw new BusinessRuleException(Loc.T("Err.CartEmpty"));
 
         Customer? customer = null;
@@ -114,6 +116,9 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             Status = SaleStatus.Completed,
             OrderType = orderType,
             CallName = order is not null ? order.Label : QueryHelpers.Clean(request.CallName),
+            TableName = order?.Table?.Name,
+            Guests = order?.Guests,
+            ServerId = order?.ServerId ?? user.Id,
         };
         if (sale.CallName?.Length > 60) throw new BusinessRuleException(Loc.T("Err.CallNameLength"));
         if (request.ExpectedTotal is { } shown && shown != sale.Total)
@@ -352,6 +357,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         await using var db = await factory.CreateDbContextAsync(ct);
         var query = Filtered(db, from, to, text, online)
             .Include(s => s.User)
+            .Include(s => s.Server)
             .Include(s => s.Customer)
             .Include(s => s.Payments)
             .AsSplitQuery();
@@ -643,6 +649,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             .Include(s => s.Payments.OrderBy(p => p.Id))
             .Include(s => s.Customer)
             .Include(s => s.User)
+            .Include(s => s.Server)
             .AsSplitQuery();
 
     internal static async Task SaveAsync(PosDbContext db, CancellationToken ct)

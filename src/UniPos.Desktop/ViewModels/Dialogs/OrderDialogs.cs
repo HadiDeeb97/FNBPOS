@@ -17,18 +17,20 @@ public sealed record OpenOrderListRow(OpenOrderRow Row)
     public string Name => Row.Order.Label;
     public string Number => Row.Order.OrderNumber?.ToString() ?? "";
     public string Since => Row.Order.OpenedAt.Date == DateTime.Today ? DateText.Time(Row.Order.OpenedAt) : DateText.DateTime(Row.Order.OpenedAt);
-    public string OpenedBy => Row.Order.OpenedBy?.FullName ?? "";
+    public string Server => (Row.Order.Server ?? Row.Order.OpenedBy)?.FullName ?? "";
     public string Items => string.Join(", ", Row.Order.Lines.Select(l => $"{l.Quantity} × {l.ProductName}"));
     public decimal Total => Row.Total;
     public string Status => Row.Order.BillPrintedAt is null ? "" : Loc.T("Orders.BillPrinted");
 }
 
 /// <summary>The orders waiting to be paid, at every till: choose one to add to it, print its bill or take its payment.</summary>
-public sealed partial class OpenOrdersViewModel(IDialogService dialogs, OrderService orders, string tillId) : DialogViewModelBase(dialogs)
+/// <param name="tableId">Only the bills of this table (one split between its guests).</param>
+public sealed partial class OpenOrdersViewModel(IDialogService dialogs, OrderService orders, string tillId, int? tableId = null, string? title = null)
+    : DialogViewModelBase(dialogs)
 {
     public override System.Windows.Size? WindowSize => new(width: 860, height: 480);
 
-    public override string Title => Loc.T("Orders.Title");
+    public override string Title => title ?? Loc.T("Orders.Title");
 
     [ObservableProperty]
     public partial List<OpenOrderListRow> Items { get; set; } = [];
@@ -48,7 +50,7 @@ public sealed partial class OpenOrdersViewModel(IDialogService dialogs, OrderSer
         var selected = SelectedItem?.Row.Order.Id;
         try
         {
-            Items = (await orders.GetOpenAsync(tillId)).Select(r => new OpenOrderListRow(r)).ToList();
+            Items = (await orders.GetOpenAsync(tillId)).Where(r => tableId is null || r.Order.TableId == tableId).Select(r => new OpenOrderListRow(r)).ToList();
             SelectedItem = Items.FirstOrDefault(i => i.Row.Order.Id == selected) ?? Items.FirstOrDefault();
         }
         catch (Exception ex)

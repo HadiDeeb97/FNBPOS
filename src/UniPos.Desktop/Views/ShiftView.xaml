@@ -210,6 +210,20 @@
                             <Border Style="{StaticResource Banner}" Margin="0,12,0,0" Visibility="{Binding TipsText, Converter={StaticResource HasValueToVis}}">
                                 <TextBlock Text="{Binding TipsText}" TextWrapping="Wrap" FontWeight="SemiBold" />
                             </Border>
+                            <!-- Whose tips they are, to hand each server their share -->
+                            <StackPanel Margin="0,10,0,0" Visibility="{Binding Summary.TipsByServer, Converter={StaticResource HasValueToVis}}">
+                                <TextBlock Text="{l:T Shift.TipsByServer}" Style="{StaticResource Caption}" />
+                                <ItemsControl ItemsSource="{Binding Summary.TipsByServer}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,2">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Amount, Converter={StaticResource Money}}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Name}" />
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
                             <Border Style="{StaticResource Banner}" Margin="0,12,0,0" Visibility="{Binding TipsOwedText, Converter={StaticResource HasValueToVis}}">
                                 <TextBlock Text="{Binding TipsOwedText}" TextWrapping="Wrap" />
                             </Border>

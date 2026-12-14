@@ -109,7 +109,8 @@
                                             Command="{Binding DataContext.PickProductCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                                         <DockPanel>
                                             <DockPanel DockPanel.Dock="Bottom">
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Stock, StringFormat={l:T Register.InStockFormat}}" FontSize="11" Style="{StaticResource MutedText}" VerticalAlignment="Bottom" />
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Stock, StringFormat={l:T Register.InStockFormat}}" FontSize="11" Style="{StaticResource MutedText}" VerticalAlignment="Bottom"
+                                                           Visibility="{Binding Product.TrackStock, Converter={StaticResource BoolToVis}}" />
                                                 <TextBlock Text="{Binding PriceText}" FontWeight="SemiBold" FontSize="13.5" Foreground="{StaticResource PrimaryDarkBrush}" />
                                             </DockPanel>
                                             <TextBlock Text="{Binding Product.Name}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="38" ToolTip="{Binding Product.Name}" />
@@ -130,7 +131,7 @@
         <!-- ============================== Cart ============================== -->
         <DockPanel Grid.Column="2">
             <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" Margin="0,0,0,12"
-                    Visibility="{Binding Session.HasOpenShift, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                    Visibility="{Binding ShowNoShift, Converter={StaticResource BoolToVis}}">
                 <DockPanel>
                     <TextBlock Text="&#xE7BA;" Style="{StaticResource Icon}" Foreground="{StaticResource WarningBrush}" FontSize="16" Margin="0,0,10,0" VerticalAlignment="Top" />
                     <StackPanel>
@@ -143,16 +144,25 @@
             <!-- The open order on the register -->
             <Border DockPanel.Dock="Top" Margin="0,0,0,12" CornerRadius="12" BorderThickness="1" Padding="14,10"
                     Background="{StaticResource PrimaryLightBrush}" BorderBrush="{StaticResource PrimaryBrush}"
-                    Visibility="{Binding HasOrder, Converter={StaticResource BoolToVis}}">
+                    Visibility="{Binding ShowOrderBanner, Converter={StaticResource BoolToVis}}">
                 <DockPanel>
-                    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <!-- Guests, server and the next course on hold, on a line of their own so they fit beside a narrow cart -->
+                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,-8">
+                        <Button Content="{Binding FireText}" Style="{StaticResource PrimaryButton}" Command="{Binding FireCommand}" ToolTip="{l:T Orders.FireTip}" Margin="0,0,8,8"
+                                Visibility="{Binding HasHeld, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{Binding GuestsText}" Command="{Binding EditGuestsCommand}" Margin="0,0,8,8"
+                                Visibility="{Binding ShowGuests, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{Binding ServerText}" Command="{Binding ChangeServerCommand}" Margin="0,0,8,8"
+                                Visibility="{Binding HasOrder, Converter={StaticResource BoolToVis}}" />
+                    </WrapPanel>
+                    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Visibility="{Binding HasOrder, Converter={StaticResource BoolToVis}}">
                         <Button Content="{l:T Orders.Split}" Command="{Binding SplitBillCommand}" ToolTip="{l:T Orders.SplitTip}" Margin="0,0,8,0" />
                         <Button Content="{l:T Orders.Cancel}" Command="{Binding CancelOrderCommand}" Foreground="{StaticResource DangerBrush}" Margin="0" />
                     </WrapPanel>
                     <TextBlock Text="&#xE8A5;" Style="{StaticResource Icon}" FontSize="18" Foreground="{StaticResource PrimaryDarkBrush}" Margin="0,0,12,0" VerticalAlignment="Center" />
                     <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding ActiveOrder.Label}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding OrderTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}" TextTrimming="CharacterEllipsis" />
                             <Border Style="{StaticResource Chip}" Background="{StaticResource SuccessLightBrush}" Margin="10,0,0,0" VerticalAlignment="Center"
                                     Visibility="{Binding IsBillPrinted, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="{l:T Orders.BillPrinted}" FontSize="11.5" FontWeight="SemiBold" Foreground="#166534" />
@@ -220,9 +230,31 @@
                                                        Foreground="{StaticResource PrimaryDarkBrush}" TextWrapping="Wrap" TextTrimming="None" Margin="0,2,0,0"
                                                        Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
                                             <Border Style="{StaticResource Chip}" Padding="7,1" Margin="0,3,0,0" Background="{StaticResource HoverBrush}" HorizontalAlignment="Left"
-                                                    Visibility="{Binding IsSent, Converter={StaticResource BoolToVis}}">
+                                                    Visibility="{Binding IsAtKitchen, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="{l:T Orders.SentItem}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource MutedTextBrush}" />
                                             </Border>
+                                            <!-- On the order but waiting for its course -->
+                                            <Border Style="{StaticResource Chip}" Padding="7,1" Margin="0,3,0,0" Background="{StaticResource WarningLightBrush}" HorizontalAlignment="Left"
+                                                    Visibility="{Binding IsHeld, Converter={StaticResource BoolToVis}}">
+                                                <StackPanel Orientation="Horizontal" TextElement.Foreground="#92400E" TextElement.FontSize="11.5" TextElement.FontWeight="SemiBold">
+                                                    <TextBlock Text="{Binding CourseText}" Margin="0,0,5,0" />
+                                                    <TextBlock Text="{l:T Orders.HeldItem}" />
+                                                </StackPanel>
+                                            </Border>
+                                            <!-- A new item's course, and whether it goes now: press to change either -->
+                                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                                <StackPanel.Visibility>
+                                                    <MultiBinding Converter="{StaticResource AllTrueToVis}">
+                                                        <Binding Path="DataContext.ShowCourses" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                        <Binding Path="IsSent" Converter="{StaticResource Not}" />
+                                                    </MultiBinding>
+                                                </StackPanel.Visibility>
+                                                <Button Style="{StaticResource SmallButton}" Content="{Binding CourseText}" ToolTip="{l:T Orders.CourseTip}" Margin="0,0,6,0" Focusable="False"
+                                                        Command="{Binding DataContext.NextCourseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                                <Button Style="{StaticResource SmallButton}" Content="{Binding HoldText}" ToolTip="{l:T Orders.HoldTip}" Margin="0" Focusable="False"
+                                                        Visibility="{Binding HasCourse, Converter={StaticResource BoolToVis}}"
+                                                        Command="{Binding DataContext.ToggleHoldCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                            </StackPanel>
                                             <Border Style="{StaticResource Chip}" Padding="7,1" Margin="0,3,0,0" Background="{StaticResource DangerLightBrush}" HorizontalAlignment="Left"
                                                     Visibility="{Binding IsBelowCost, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="{Binding BelowCostText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}" />
@@ -477,6 +509,7 @@
                     </Button>
                 </UniformGrid>
                 <Button Style="{StaticResource BigPayButton}" Command="{Binding PayCommand}" IsEnabled="{Binding HasItems}" Margin="0,4,0,0"
+                        Visibility="{Binding CanTakePayments, Converter={StaticResource BoolToVis}}"
                         HorizontalContentAlignment="Stretch">
                     <DockPanel LastChildFill="False">
                         <TextBlock DockPanel.Dock="Left" Text="{l:T Register.Pay}" VerticalAlignment="Center" />

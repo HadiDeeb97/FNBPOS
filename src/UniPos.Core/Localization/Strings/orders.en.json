@@ -50,7 +50,6 @@
   "Orders.NothingNew": "There is nothing new to send.",
   "Orders.NumberCol": "No.",
   "Orders.Open": "Open",
-  "Orders.OpenedByCol": "Opened by",
   "Orders.OpenedCol": "Since",
   "Orders.OpenedInfo": "Since {0} · {1}",
   "Orders.Reload": "Refresh",

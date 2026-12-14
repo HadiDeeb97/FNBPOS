@@ -14,6 +14,17 @@ public class Order : Entity
     public int? OrderNumber { get; set; }
     public DateTime? OrderDay { get; set; }
 
+    /// <summary>The table it sits at; null for an order kept under a name.</summary>
+    public int? TableId { get; set; }
+    public DiningTable? Table { get; set; }
+
+    /// <summary>How many people; null when nobody was asked.</summary>
+    public int? Guests { get; set; }
+
+    /// <summary>Who looks after it (its card tips are theirs): whoever opened it, until it is given to someone else.</summary>
+    public int? ServerId { get; set; }
+    public User? Server { get; set; }
+
     public OrderStatus Status { get; set; } = OrderStatus.Open;
     public OrderType OrderType { get; set; }
 
@@ -64,10 +75,13 @@ public class Order : Entity
 
     public bool ServiceChargeRemoved => ServiceChargeRemovedByUserId is not null;
     public int ItemCount => Lines.Sum(l => l.Quantity);
+
+    /// <summary>The next course on hold, to send to the kitchen when the guests are ready for it; null when nothing waits.</summary>
+    public Course? NextHeldCourse => Lines.Where(l => l.IsHeld).Select(l => (Course?)l.Course).Min();
 }
 
 /// <summary>
-/// An item on an open order, already sent to the kitchen. Its price is the menu's when it was ordered: a price changed
+/// An item on an open order: sent to the kitchen, or on hold for a later course (<see cref="IsHeld"/>). Its price is the menu's when it was ordered: a price changed
 /// later only applies to what is ordered after it.
 /// </summary>
 public class OrderLine : Entity
@@ -93,6 +107,11 @@ public class OrderLine : Entity
 
     /// <summary>What one brought in (after discounts, without tax) when a manager approved selling it below cost.</summary>
     public decimal? BelowCostApprovedAt { get; set; }
+
+    public Course Course { get; set; }
+
+    /// <summary>Waiting for its course: the kitchen doesn't have it yet, so it can still be taken off freely.</summary>
+    public bool IsHeld { get; set; }
 
     public DateTime AddedAt { get; set; } = DateTime.Now;
 

@@ -32,6 +32,7 @@ public class CategoryService(IDbContextFactory<PosDbContext> factory)
         entity.Name = category.Name;
         entity.Description = QueryHelpers.Clean(category.Description);
         entity.IsActive = category.IsActive;
+        entity.Course = category.Course;
         await db.SaveChangesAsync(ct);
         return entity;
     }

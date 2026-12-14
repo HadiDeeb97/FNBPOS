@@ -25,14 +25,16 @@ public sealed partial class SalesViewModel
     /// <summary>The open order being worked on, as last saved; null for a normal sale.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasOrder), nameof(OrderInfo), nameof(KeepOpenText), nameof(KeepOpenTip), nameof(ShowOpenOrders),
-        nameof(ShowOrderSource), nameof(IsBillPrinted), nameof(ClearText))]
-    [NotifyCanExecuteChangedFor(nameof(PrintBillCommand), nameof(SplitBillCommand), nameof(CancelOrderCommand))]
+        nameof(ShowOrderSource), nameof(IsBillPrinted), nameof(ClearText), nameof(HasTable), nameof(ShowOrderBanner), nameof(OrderTitle),
+        nameof(ShowGuests), nameof(GuestsText), nameof(ServerText), nameof(HasHeld), nameof(FireText), nameof(ShowTakeaway), nameof(ShowCallName),
+        nameof(ShowOrderDetails))]
+    [NotifyCanExecuteChangedFor(nameof(PrintBillCommand), nameof(SplitBillCommand), nameof(CancelOrderCommand), nameof(ChangeServerCommand))]
     public partial Order? ActiveOrder { get; private set; }
 
     public bool HasOrder => ActiveOrder is not null;
 
     /// <summary>"12 · Since 13:05 · Casey".</summary>
-    public string OrderInfo => ActiveOrder is not { } o ? "" :
+    public string OrderInfo => ActiveOrder is not { } o ? (NewTable is null ? "" : Loc.T("Orders.TableInfo")) :
         (o.OrderNumber is { } n ? Loc.T("Ticket.Order", n) + " · " : "")
         + Loc.T("Orders.OpenedInfo", o.OpenedAt.Date == DateTime.Today ? DateText.Time(o.OpenedAt) : DateText.DateTime(o.OpenedAt), o.OpenedBy?.FullName ?? "");
 
@@ -41,9 +43,9 @@ public sealed partial class SalesViewModel
     /// <summary>The keep open, open orders and bill buttons: where the feature is on, or while one is on the register.</summary>
     public bool ShowOpenOrders => Session.Features.OpenOrders || HasOrder;
 
-    public string KeepOpenText => Loc.T(HasOrder ? "Orders.ButtonSend" : "Orders.ButtonKeepOpen");
-    public string KeepOpenTip => Loc.T(HasOrder ? "Orders.SendTip" : "Orders.KeepOpenTip");
-    public string ClearText => Loc.T(HasOrder ? "Orders.Leave" : "Register.ClearSale");
+    public string KeepOpenText => Loc.T(ShowOrderBanner ? "Orders.ButtonSend" : "Orders.ButtonKeepOpen");
+    public string KeepOpenTip => Loc.T(ShowOrderBanner ? "Orders.SendTip" : "Orders.KeepOpenTip");
+    public string ClearText => Loc.T(ShowOrderBanner ? "Orders.Leave" : "Register.ClearSale");
 
     /// <summary>How many orders are open at every till (the number on the button).</summary>
     [ObservableProperty]
@@ -57,7 +59,7 @@ public sealed partial class SalesViewModel
         && (HasUnsent || Items.Any(i => i.IsEdited)
             || o.CartDiscountType != CartDiscountType || o.CartDiscountValue != CartDiscountValue
             || o.CustomerId != Customer?.Id || (o.Notes ?? "") != (OrderNotes ?? "").Trim()
-            || (CallName?.Trim() is { Length: > 0 } name && name != o.Label)
+            || (o.TableId is null && CallName?.Trim() is { Length: > 0 } name && name != o.Label)
             || o.OrderType != RegisterOrderType || o.ServiceChargeRemoved != IsServiceChargeRemoved);
 
     /// <summary>A takeaway order opened at a till that doesn't offer takeaway stays takeaway.</summary>
@@ -171,11 +173,13 @@ public sealed partial class SalesViewModel
             return;
         }
         var isNew = !HasOrder;
+        var atTable = HasTable;
         if (await SaveOrderAsync() is not { } order) return;
         ResetSale();
-        Dialogs.Toast(Loc.T(isNew ? "Orders.Kept" : "Orders.Sent", order.Label));
+        Dialogs.Toast(Loc.T(isNew && !atTable ? "Orders.Kept" : "Orders.Sent", order.Label));
         await RefreshOpenOrdersAsync();
         FocusSearchRequested?.Invoke(this, EventArgs.Empty);
+        await BackToTablesAsync(atTable);
     }
 
     /// <summary>
@@ -186,7 +190,7 @@ public sealed partial class SalesViewModel
     {
         if (!EnsurePricesApproved()) return null;
 
-        var label = CallName?.Trim() is { Length: > 0 } typed ? typed : ActiveOrder?.Label;
+        var label = NewTable?.Name ?? (CallName?.Trim() is { Length: > 0 } typed ? typed : ActiveOrder?.Label);
         label ??= Dialogs.Prompt(Loc.T("Orders.ButtonKeepOpen"), Loc.T("Orders.NamePrompt"), Customer?.FullName)?.Trim();
         if (string.IsNullOrEmpty(label)) return null;
 
@@ -198,6 +202,8 @@ public sealed partial class SalesViewModel
                 OrderId = ActiveOrder?.Id,
                 Version = ActiveOrder?.Version ?? 0,
                 Label = label,
+                TableId = NewTable?.Id,
+                Guests = NewGuests,
                 OrderType = RegisterOrderType,
                 CustomerId = Customer?.Id,
                 Notes = OrderNotes,
@@ -217,9 +223,10 @@ public sealed partial class SalesViewModel
     }
 
     private static CheckoutLine ToCheckoutLine(CartItemViewModel i) =>
-        new(i.ProductId, i.Quantity, i.DiscountType, i.DiscountValue, i.PriceChanged ? i.UnitPrice : null, i.OptionIds, i.Note);
+        new(i.ProductId, i.Quantity, i.DiscountType, i.DiscountValue, i.PriceChanged ? i.UnitPrice : null, i.OptionIds, i.Note, i.Course, i.WillHold);
 
-    private Task PrintTicketsAsync(IReadOnlyList<int> ticketIds) =>
+    /// <summary>Prints the tickets of an open order (also for the floor plan); ones that don't print wait on the Kitchen page.</summary>
+    internal Task PrintTicketsAsync(IReadOnlyList<int> ticketIds) =>
         ticketIds.Count == 0 ? Task.CompletedTask : PrintTicketsAsync(() => _kitchenPrinter.PrintAsync(ticketIds));
 
     // ---- Open, put away, cancel -------------------------------------------------------------------
@@ -231,25 +238,19 @@ public sealed partial class SalesViewModel
         if (IsBusy || !ShowOpenOrders) return;
         var picker = new OpenOrdersViewModel(Dialogs, _orders, Session.TillId);
         var chosen = Dialogs.ShowDialog(picker) ? picker.ChosenId : null;
-        if (chosen is { } id && (!HasItems || (HasOrder && !OrderChanged) || Dialogs.Confirm(Loc.T("Orders.ReplaceCart"))))
-        {
-            await RunAsync(async () =>
-            {
-                var order = await _orders.GetAsync(id);
-                if (order is not { Status: OrderStatus.Open }) throw new BusinessRuleException(Loc.T("Err.OrderChanged"));
-                ShowOrder(order);
-            });
-        }
+        if (chosen is { } id && CanReplaceCart()) await OpenOrderAsync(id);
         await RefreshOpenOrdersAsync();
         FocusSearchRequested?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Clears the register; the order stays open as it was last saved.</summary>
-    private void LeaveOrder()
+    private async Task LeaveOrderAsync()
     {
-        if (OrderChanged && !Dialogs.Confirm(Loc.T("Orders.LeaveConfirm"))) return;
+        if (HasUnsavedCart && !Dialogs.Confirm(Loc.T(HasOrder ? "Orders.LeaveConfirm" : "Register.ClearConfirm"))) return;
+        var atTable = HasTable;
         ResetSale();
         FocusSearchRequested?.Invoke(this, EventArgs.Empty);
+        await BackToTablesAsync(atTable);
     }
 
     [RelayCommand(CanExecute = nameof(HasOrder))]
@@ -258,8 +259,10 @@ public sealed partial class SalesViewModel
         if (IsBusy || ActiveOrder is not { } order) return;
         if (!Dialogs.Confirm(Loc.T("Orders.CancelConfirm", order.Label, CurrencyFormat.Format(GrandTotal)), Loc.T("Orders.Cancel"))) return;
         if (Dialogs.Prompt(Loc.T("Orders.Cancel"), Loc.T("Orders.CancelReason")) is not { } reason) return;
-        if (!Approve(Permission.VoidSentItems, Loc.T("Err.VoidItemNeedsApproval"), out var manager)) return;
+        int? manager = null;
+        if (order.Lines.Any(l => !l.IsHeld) && !Approve(Permission.VoidSentItems, Loc.T("Err.VoidItemNeedsApproval"), out manager)) return;
 
+        var atTable = HasTable;
         OrderResult? result = null;
         if (!await RunOnOrderAsync(async () =>
                 result = await _orders.CancelAsync(order.Id, order.Version, reason, Session.User.Id, manager, Session.TillId)) || result is null) return;
@@ -268,30 +271,40 @@ public sealed partial class SalesViewModel
         await PrintTicketsAsync(result.TicketIds);
         await RefreshOpenOrdersAsync();
         FocusSearchRequested?.Invoke(this, EventArgs.Empty);
+        await BackToTablesAsync(atTable);
     }
 
-    /// <summary>Takes an item that was already sent off the order: how many, why, and a manager; its station gets a VOID ticket.</summary>
+    /// <summary>
+    /// Takes an item that was already sent off the order: how many, why, and a manager; its station gets a VOID ticket. One
+    /// still on hold just comes off.
+    /// </summary>
     private async Task RemoveSentItemAsync(CartItemViewModel item)
     {
         if (IsBusy || ActiveOrder is not { } order || item.OrderLineId is not { } lineId) return;
         var quantity = 1;
         if (item.Quantity > 1)
         {
-            if (Dialogs.PromptInt(Loc.T("Orders.VoidTitle"), Loc.T("Orders.VoidQuantity", item.ProductName), item.Quantity) is not { } typed || typed == 0) return;
-            if (typed < 0 || typed > item.Quantity)
+            if (Dialogs.PromptInt(Loc.T("Orders.VoidTitle"), Loc.T("Orders.VoidQuantity", item.ProductName), item.Quantity) is not { } count || count == 0) return;
+            if (count < 0 || count > item.Quantity)
             {
                 Dialogs.Warning(Loc.T("Err.OnlyOnOrder", item.Quantity, item.ProductName));
                 return;
             }
-            quantity = typed;
+            quantity = count;
         }
         if (quantity == order.ItemCount)
         {
             Dialogs.Warning(Loc.T("Err.VoidLastItem"));
             return;
         }
-        if (Dialogs.Prompt(Loc.T("Orders.VoidTitle"), Loc.T("Orders.VoidReason", item.ProductName)) is not { } reason) return;
-        if (!Approve(Permission.VoidSentItems, Loc.T("Orders.VoidApproval", quantity, item.ProductName), out var manager)) return;
+        var reason = "";
+        int? manager = null;
+        if (!item.IsHeld)
+        {
+            if (Dialogs.Prompt(Loc.T("Orders.VoidTitle"), Loc.T("Orders.VoidReason", item.ProductName)) is not { } typed) return;
+            reason = typed;
+            if (!Approve(Permission.VoidSentItems, Loc.T("Orders.VoidApproval", quantity, item.ProductName), out manager)) return;
+        }
 
         OrderResult? result = null;
         if (!await RunOnOrderAsync(async () =>
@@ -319,8 +332,8 @@ public sealed partial class SalesViewModel
     /// <summary>Sends what was added or changed first, so a bill or a payment is always for what is on the order. Null when that failed.</summary>
     private async Task<Order?> SavedOrderAsync()
     {
-        if (ActiveOrder is null) return null;
-        if (OrderChanged)
+        if (!ShowOrderBanner) return null;
+        if (ActiveOrder is null || OrderChanged)
         {
             if (await SaveOrderAsync() is not { } saved) return null;
             ShowOrder(saved);

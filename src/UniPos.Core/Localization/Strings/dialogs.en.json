@@ -32,7 +32,7 @@
   "Users.FullNameRequired": "Full name *",
   "Users.LastSignIn": "Last sign-in",
   "Users.LoadFailed": "Could not load users.",
-  "Users.ManagerHint": "As a manager you can add cashiers and edit, reset or deactivate cashier accounts.",
+  "Users.ManagerHint": "As a manager you can add cashiers and waiters and edit, reset or deactivate their accounts.",
   "Users.MustChange": "Must change password at next sign-in",
   "Users.New": "New user",
   "Users.NewButton": "+ New user",
@@ -45,6 +45,6 @@
   "Users.ResetTitle": "Reset password",
   "Users.RoleAdmin": "Admin: everything, including all user accounts (add, edit, reset password, deactivate, delete) and store settings.",
   "Users.RoleCashier": "Cashier: register, returns, customers, own cash drawer.",
-  "Users.RoleManager": "Manager: everything a cashier does, plus products, inventory, purchasing, reports, voids, overrides, the exchange rate, the store logo, and adding or editing cashier accounts.",
+  "Users.RoleManager": "Manager: everything a cashier does, plus products, inventory, purchasing, reports, voids, overrides, the exchange rate, the store logo, the floor plan, and adding or editing cashier and waiter accounts.",
   "Users.UsernameRequired": "Username *"
 }

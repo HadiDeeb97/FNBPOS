@@ -30,6 +30,12 @@ public enum Feature
 
     /// <summary>Tips on card payments, paid out of the drawer when the shift closes.</summary>
     Tips,
+
+    /// <summary>A floor plan of the tables; an order sits at one. Needs open orders.</summary>
+    Tables,
+
+    /// <summary>Starters, mains and desserts: later courses wait until they are fired. Needs open orders.</summary>
+    Courses,
 }
 
 /// <summary>The kind of place the POS runs in; it decides which features are on until an admin changes them.</summary>
@@ -80,6 +86,8 @@ public static class Presets
         (Venue.Restaurant, Feature.OrderNumbers) => false,
         // Counter service: everyone pays when they order.
         (Venue.CounterService or Venue.FoodTruck, Feature.OpenOrders or Feature.ServiceCharge or Feature.Tips) => false,
+        // Tables and courses are for being served; a café or a bar with table service switches tables on.
+        (Venue.CounterService or Venue.Cafe or Venue.Bar or Venue.FoodTruck, Feature.Tables or Feature.Courses) => false,
         // Money added to the customer's bill is never a surprise: only where the kind of place was chosen and usually has it.
         (null or Venue.Custom, Feature.ServiceCharge) => false,
         _ => true,

@@ -35,8 +35,11 @@ public class KitchenTicket : Entity
     /// <summary>Which round of an open order (2 and later are printed as added to the order).</summary>
     public int Round { get; set; } = 1;
 
-    /// <summary>Why the items were taken off, on a <see cref="TicketKind.Void"/> ticket.</summary>
-    public string? VoidReason { get; set; }
+    /// <summary>Why the items were taken off (<see cref="TicketKind.Void"/>), or from and to which table (<see cref="TicketKind.Moved"/>).</summary>
+    public string? Detail { get; set; }
+
+    /// <summary>Who serves the order; null for a sale at the counter.</summary>
+    public string? ServerName { get; set; }
 
     public int StationId { get; set; }
     public Station? Station { get; set; }
@@ -68,5 +71,6 @@ public class KitchenTicketLine : Entity
     public string ProductName { get; set; } = "";
     public string Options { get; set; } = "";
     public string? Note { get; set; }
+    public Course Course { get; set; }
     public int Quantity { get; set; }
 }

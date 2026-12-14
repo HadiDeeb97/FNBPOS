@@ -60,6 +60,10 @@ public static class ReceiptBuilder
         {
             Title = R("Receipt.SalesTitle"),
             OrderNumber = sale.OrderNumber,
+            // At a table, like its bill: where, who served and how many.
+            OrderName = sale.TableName is null ? null : sale.CallName,
+            ServerName = sale.TableName is null ? null : sale.Server?.FullName,
+            Guests = sale.Guests,
             Language = lang,
             StoreName = s.StoreName,
             StoreAddress = s.Address,
@@ -108,6 +112,8 @@ public static class ReceiptBuilder
             Notice = R("Receipt.NotAReceipt"),
             OrderNumber = order.OrderNumber,
             OrderName = order.Label,
+            ServerName = order.Server?.FullName,
+            Guests = order.Guests,
             Language = lang,
             StoreName = s.StoreName,
             StoreAddress = s.Address,
@@ -115,7 +121,7 @@ public static class ReceiptBuilder
             TaxNumber = s.TaxNumber,
             Number = "",
             Date = DateTime.Now,
-            Cashier = cashier,
+            Cashier = order.Server is null ? cashier : "", // the server's name is what the guests know
             Customer = order.Customer?.FullName,
             Lines = order.Lines.Select((l, i) => new ReceiptLine(
                 l.ProductName, l.Options, l.Quantity, l.UnitPrice, totals.Lines[i].Discount, l.UnitPrice * l.Quantity)).ToList(),
@@ -234,6 +240,8 @@ public static class ReceiptBuilder
         if (sum.CardTips > 0)
         {
             lines.Add(Row("  " + Loc.T("Report.CardTips"), M(sum.CardTips)));
+            if (sum.TipsByServer.Count > 1 || sum.TipsByServer.Any(t => t.Name != sum.Cashier))
+                foreach (var tip in sum.TipsByServer) lines.Add(Row("    " + tip.Name, M(tip.Amount)));
             if (sum.ClosedAt is not null && sum.TipsOwed > 0) lines.Add(Row("  " + Loc.T("Report.TipsOwed"), M(sum.TipsOwed)));
         }
         if (sum.OpenOrders > 0) lines.Add(Row(Loc.T("Report.OpenOrders"), sum.OpenOrders.ToString()));

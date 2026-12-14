@@ -136,12 +136,35 @@ internal static class SampleMenus
         ]),
     };
 
+    private static readonly Dictionary<string, Course> Courses = new()
+    {
+        ["Starters"] = Course.Starter, ["Mains"] = Course.Main, ["Desserts"] = Course.Dessert,
+    };
+
+    /// <summary>A small room to start from; the manager moves the tables to match the place.</summary>
+    public static void AddFloorPlan(PosDbContext db)
+    {
+        (int Seats, TableShape Shape, int X, int Y)[] tables =
+        [
+            (2, TableShape.Round, 60, 60), (2, TableShape.Round, 260, 60), (4, TableShape.Square, 460, 60), (4, TableShape.Square, 700, 60),
+            (4, TableShape.Square, 60, 300), (4, TableShape.Square, 300, 300), (6, TableShape.Square, 540, 300), (8, TableShape.Square, 820, 300),
+        ];
+        db.DiningAreas.Add(new DiningArea
+        {
+            Name = Core.Localization.Loc.T("Tables.DefaultArea"),
+            Tables = tables.Select((t, i) => new DiningTable
+            {
+                Name = Core.Localization.Loc.T("Tables.DefaultName", i + 1), Seats = t.Seats, Shape = t.Shape, X = t.X, Y = t.Y,
+            }).ToList(),
+        });
+    }
+
     /// <summary>Adds the starter menu of <paramref name="venue"/> to <paramref name="db"/> (saved by the caller).</summary>
     public static void Add(PosDbContext db, Venue venue)
     {
         var (groups, items) = Menus.TryGetValue(venue, out var menu) ? menu : Menus[Venue.CounterService];
 
-        var categories = items.Select(i => i.Category).Distinct().ToDictionary(n => n, n => new Category { Name = n });
+        var categories = items.Select(i => i.Category).Distinct().ToDictionary(n => n, n => new Category { Name = n, Course = Courses.GetValueOrDefault(n) });
         db.Categories.AddRange(categories.Values);
 
         var stationNames = items.Select(i => i.Station).OfType<string>().Distinct().ToList();

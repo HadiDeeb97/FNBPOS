@@ -125,6 +125,9 @@ namespace UniPos.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("Course")
+                        .HasColumnType("int");
+
                     b.Property<string>("Description")
                         .HasColumnType("nvarchar(max)");
 
@@ -330,6 +333,73 @@ namespace UniPos.Data.Migrations
                     b.ToTable("DeliverySettlements");
                 });
 
+            modelBuilder.Entity("UniPos.Core.Entities.DiningArea", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DiningAreas");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.DiningTable", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<int>("Seats")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Shape")
+                        .HasColumnType("int");
+
+                    b.Property<int>("X")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Y")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AreaId");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
+
+                    b.ToTable("DiningTables");
+                });
+
             modelBuilder.Entity("UniPos.Core.Entities.ExchangeRateChange", b =>
                 {
                     b.Property<int>("Id")
@@ -445,6 +515,10 @@ namespace UniPos.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("Detail")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<int>("Kind")
                         .HasColumnType("int");
 
@@ -473,12 +547,12 @@ namespace UniPos.Data.Migrations
                     b.Property<int?>("SaleId")
                         .HasColumnType("int");
 
+                    b.Property<string>("ServerName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<int>("StationId")
                         .HasColumnType("int");
-
-                    b.Property<string>("VoidReason")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
 
                     b.HasKey("Id");
 
@@ -502,6 +576,9 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Course")
+                        .HasColumnType("int");
 
                     b.Property<int>("KitchenTicketId")
                         .HasColumnType("int");
@@ -642,6 +719,9 @@ namespace UniPos.Data.Migrations
                     b.Property<int?>("CustomerId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("Guests")
+                        .HasColumnType("int");
+
                     b.Property<string>("Label")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -672,6 +752,9 @@ namespace UniPos.Data.Migrations
                     b.Property<int?>("SaleId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ServerId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("ServiceChargeRemovedByUserId")
                         .HasColumnType("int");
 
@@ -679,6 +762,9 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TableId")
                         .HasColumnType("int");
 
                     b.Property<int>("Version")
@@ -693,9 +779,16 @@ namespace UniPos.Data.Migrations
 
                     b.HasIndex("SaleId");
 
+                    b.HasIndex("ServerId");
+
                     b.HasIndex("SplitFromOrderId");
 
                     b.HasIndex("Status");
+
+                    b.HasIndex("TableId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Orders_BusyTable")
+                        .HasFilter("[TableId] IS NOT NULL AND [Status] = 0 AND [SplitFromOrderId] IS NULL");
 
                     b.ToTable("Orders");
                 });
@@ -715,12 +808,18 @@ namespace UniPos.Data.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int>("Course")
+                        .HasColumnType("int");
+
                     b.Property<int>("DiscountType")
                         .HasColumnType("int");
 
                     b.Property<decimal>("DiscountValue")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("IsHeld")
+                        .HasColumnType("bit");
 
                     b.Property<decimal>("MenuPrice")
                         .HasPrecision(18, 2)
@@ -1255,6 +1354,9 @@ namespace UniPos.Data.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int?>("Guests")
+                        .HasColumnType("int");
+
                     b.Property<int>("LoyaltyPointsEarned")
                         .HasColumnType("int");
 
@@ -1281,6 +1383,9 @@ namespace UniPos.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<int?>("ServerId")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("ServiceCharge")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -1306,6 +1411,10 @@ namespace UniPos.Data.Migrations
                     b.Property<decimal>("Subtotal")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("TableName")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<decimal?>("TaxRate")
                         .HasPrecision(9, 4)
@@ -1351,6 +1460,8 @@ namespace UniPos.Data.Migrations
 
                     b.HasIndex("ReceiptNumber")
                         .IsUnique();
+
+                    b.HasIndex("ServerId");
 
                     b.HasIndex("ShiftId");
 
@@ -2019,6 +2130,13 @@ namespace UniPos.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int>("PinFailures")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PinHash")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<string>("PreferredLanguage")
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
@@ -2070,6 +2188,17 @@ namespace UniPos.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.DiningTable", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.DiningArea", "Area")
+                        .WithMany("Tables")
+                        .HasForeignKey("AreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Area");
                 });
 
             modelBuilder.Entity("UniPos.Core.Entities.ExchangeRateChange", b =>
@@ -2156,11 +2285,25 @@ namespace UniPos.Data.Migrations
                         .HasForeignKey("SaleId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("UniPos.Core.Entities.User", "Server")
+                        .WithMany()
+                        .HasForeignKey("ServerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("UniPos.Core.Entities.DiningTable", "Table")
+                        .WithMany()
+                        .HasForeignKey("TableId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Customer");
 
                     b.Navigation("OpenedBy");
 
                     b.Navigation("Sale");
+
+                    b.Navigation("Server");
+
+                    b.Navigation("Table");
                 });
 
             modelBuilder.Entity("UniPos.Core.Entities.OrderLine", b =>
@@ -2318,6 +2461,11 @@ namespace UniPos.Data.Migrations
                         .HasForeignKey("DeliverySettlementId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("UniPos.Core.Entities.User", "Server")
+                        .WithMany()
+                        .HasForeignKey("ServerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("UniPos.Core.Entities.Shift", "Shift")
                         .WithMany()
                         .HasForeignKey("ShiftId")
@@ -2332,6 +2480,8 @@ namespace UniPos.Data.Migrations
                     b.Navigation("Customer");
 
                     b.Navigation("DeliverySettlement");
+
+                    b.Navigation("Server");
 
                     b.Navigation("Shift");
 
@@ -2515,6 +2665,11 @@ namespace UniPos.Data.Migrations
             modelBuilder.Entity("UniPos.Core.Entities.DeliverySettlement", b =>
                 {
                     b.Navigation("Sales");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.DiningArea", b =>
+                {
+                    b.Navigation("Tables");
                 });
 
             modelBuilder.Entity("UniPos.Core.Entities.KitchenTicket", b =>

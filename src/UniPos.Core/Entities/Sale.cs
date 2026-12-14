@@ -91,6 +91,14 @@ public class Sale : Entity
     /// <summary>A name or pager number to call the order by ("Rana", "pager 7"); printed on the tickets.</summary>
     public string? CallName { get; set; }
 
+    /// <summary>The table it was served at, as it was called then; null when there was none.</summary>
+    public string? TableName { get; set; }
+    public int? Guests { get; set; }
+
+    /// <summary>Who served it: its card tips are theirs. Null on sales made before servers were kept (the cashier then).</summary>
+    public int? ServerId { get; set; }
+    public User? Server { get; set; }
+
     /// <summary>Delivery charge included in <see cref="Total"/> (not in the lines, not taxed).</summary>
     public decimal DeliveryFee { get; set; }
 

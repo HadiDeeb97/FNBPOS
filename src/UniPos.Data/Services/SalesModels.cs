@@ -6,10 +6,11 @@ namespace UniPos.Data.Services;
 /// <summary>
 /// A cart line: an item with the options picked for it (<paramref name="Options"/>, modifier ids).
 /// <paramref name="UnitPrice"/> is a price typed at the till instead of the menu price (options included).
+/// On an open order, <paramref name="Hold"/> keeps it from the kitchen until its <paramref name="Course"/> is fired.
 /// </summary>
 public sealed record CheckoutLine(
     int ProductId, int Quantity, DiscountType DiscountType = DiscountType.None, decimal DiscountValue = 0m, decimal? UnitPrice = null,
-    IReadOnlyList<int>? Options = null, string? Note = null)
+    IReadOnlyList<int>? Options = null, string? Note = null, Course Course = Course.None, bool Hold = false)
 {
     public IReadOnlyList<int> PickedOptions => Options ?? [];
 }
@@ -112,7 +113,7 @@ public sealed record CheckoutRequest
 }
 
 public sealed record HeldCartLine(int ProductId, int Quantity, DiscountType DiscountType, decimal DiscountValue, decimal? UnitPrice = null,
-    IReadOnlyList<int>? Options = null, string? Note = null);
+    IReadOnlyList<int>? Options = null, string? Note = null, Course? Course = null);
 
 public sealed record HeldCart(
     IReadOnlyList<HeldCartLine> Lines,

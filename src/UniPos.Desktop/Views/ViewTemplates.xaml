@@ -7,6 +7,7 @@
 
     <!-- Pages -->
     <DataTemplate DataType="{x:Type vm:SalesViewModel}"><v:SalesView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:TablesViewModel}"><v:TablesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ReturnsViewModel}"><v:ReturnsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:DeliveriesViewModel}"><v:DeliveriesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:KitchenViewModel}"><v:KitchenView /></DataTemplate>
@@ -33,6 +34,9 @@
     <DataTemplate DataType="{x:Type dlg:CustomerPickerViewModel}"><vd:CustomerPickerView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:HeldSalesViewModel}"><vd:HeldSalesView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:OpenOrdersViewModel}"><vd:OpenOrdersView /></DataTemplate>
+    <DataTemplate DataType="{x:Type dlg:SwitchUserViewModel}"><vd:SwitchUserView /></DataTemplate>
+    <DataTemplate DataType="{x:Type dlg:PickUserViewModel}"><vd:PickUserView /></DataTemplate>
+    <DataTemplate DataType="{x:Type dlg:OwnPinViewModel}"><vd:OwnPinView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:SplitBillViewModel}"><vd:SplitBillView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:DiscountViewModel}"><vd:DiscountView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:PaymentViewModel}"><vd:PaymentView /></DataTemplate>

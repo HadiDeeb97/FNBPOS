@@ -9,7 +9,7 @@ public class QueryWarmUp(
     ProductService products, InventoryService inventory, CustomerService customers, SalesService sales,
     ReturnService returns, ReportService reports, CategoryService categories, SupplierService suppliers,
     ShiftService shifts, PurchaseOrderService purchaseOrders, BackupService backups, DeliveryService deliveries,
-    OrderService orders)
+    OrderService orders, FloorPlanService floor)
 {
     public async Task RunAsync(CancellationToken ct = default)
     {
@@ -30,6 +30,7 @@ public class QueryWarmUp(
             () => customers.GetRegionsAsync(ct),
             () => sales.GetHeldAsync(ct),
             () => orders.GetOpenAsync(ct: ct),
+            () => floor.GetAreasAsync(ct),
             () => sales.SearchAsync(today, tomorrow, ct: ct),
             () => sales.SearchAsync(today, tomorrow, "~", ct: ct),
             () => sales.SearchAsync(today, tomorrow, "70000000", ct: ct),

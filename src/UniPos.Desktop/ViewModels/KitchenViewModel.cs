@@ -14,7 +14,13 @@ public sealed record TicketListRow(TicketRow Row)
     public string Time => DateText.Time(Row.Ticket.CreatedAt);
     public string Order => Row.Ticket.OrderNumber is { } n ? n.ToString() : Row.ReceiptNumber.Length > 0 ? Row.ReceiptNumber : Row.Ticket.CallName ?? "";
     public string Station => Row.Station;
-    public string Items => (Row.Ticket.Kind == Core.TicketKind.Void ? Loc.T("Ticket.Void") + " " : "") + string.Join(", ", Row.Ticket.Lines.Select(l => $"{l.Quantity} × {l.ProductName}"));
+    public string Items => Row.Ticket.Kind switch
+    {
+        Core.TicketKind.Void => Loc.T("Ticket.Void") + " ",
+        Core.TicketKind.Moved => $"{Loc.T("Ticket.Moved")} {Row.Ticket.Detail}",
+        Core.TicketKind.Fire => Loc.T("Ticket.Fire") + " ",
+        _ => "",
+    } + string.Join(", ", Row.Ticket.Lines.Select(l => $"{l.Quantity} × {l.ProductName}"));
     public bool IsPrinted => Row.Ticket.IsPrinted;
     public string Status => Row.Ticket.IsPrinted
         ? Loc.T("Kitchen.Printed", DateText.Time(Row.Ticket.PrintedAt!.Value))

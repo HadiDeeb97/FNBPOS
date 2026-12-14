@@ -16,6 +16,7 @@
         </DockPanel>
         <Border DockPanel.Dock="Bottom" Style="{StaticResource InfoBanner}" Margin="0,14,0,0">
             <StackPanel>
+                <TextBlock Text="{l:T Users.RoleWaiter}" TextWrapping="Wrap" Margin="0,2" />
                 <TextBlock Text="{l:T Users.RoleCashier}" TextWrapping="Wrap" Margin="0,2" />
                 <TextBlock Text="{l:T Users.RoleManager}" TextWrapping="Wrap" Margin="0,2" />
                 <TextBlock Text="{l:T Users.RoleAdmin}" TextWrapping="Wrap" Margin="0,2" />

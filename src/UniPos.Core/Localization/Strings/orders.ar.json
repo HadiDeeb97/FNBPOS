@@ -50,7 +50,6 @@
   "Orders.NothingNew": "لا يوجد شيء جديد لإرساله.",
   "Orders.NumberCol": "الرقم",
   "Orders.Open": "فتح",
-  "Orders.OpenedByCol": "فتحه",
   "Orders.OpenedCol": "منذ",
   "Orders.OpenedInfo": "منذ {0} · {1}",
   "Orders.Reload": "تحديث",

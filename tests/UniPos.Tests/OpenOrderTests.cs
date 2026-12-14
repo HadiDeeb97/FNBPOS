@@ -189,7 +189,7 @@ public class OpenOrderTests
         var result = await Void(1, manager: db.Manager.Id);
         Assert.Equal(2, result.Order.Lines.Single(l => l.ProductId == crepe.Id).Quantity);
         var ticket = Assert.Single(await db.Kitchen.GetByIdsAsync(result.TicketIds));
-        Assert.Equal(("Kitchen", TicketKind.Void, "Burnt", 1), (ticket.Station, ticket.Ticket.Kind, ticket.Ticket.VoidReason, ticket.Ticket.Lines.Single().Quantity));
+        Assert.Equal(("Kitchen", TicketKind.Void, "Burnt", 1), (ticket.Station, ticket.Ticket.Kind, ticket.Ticket.Detail, ticket.Ticket.Lines.Single().Quantity));
         var text = string.Join("\n", KitchenTicketFormatter.Format(ticket.Ticket, ticket.Station, ticket.ReceiptNumber, 32, "en"));
         Assert.Contains("VOID", text);
         Assert.Contains("Burnt", text);

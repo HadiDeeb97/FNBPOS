@@ -89,6 +89,11 @@ public class FeatureService(IDbContextFactory<PosDbContext> factory, DeliverySer
                 Put(db, rows, feature, choices.TillId, choices.Till.GetValueOrDefault(feature), userId);
         }
 
+        // Tables and courses are ways of keeping an order open.
+        var chosen = FeatureSet.Resolve(choices.Venue, rows.Where(r => db.Entry(r).State != EntityState.Deleted), null);
+        if (!chosen.OpenOrders && (chosen.IsOn(Feature.Tables) || chosen.IsOn(Feature.Courses)))
+            throw new BusinessRuleException(Loc.T("Err.TablesNeedOpenOrders"));
+
         // What would go out of sight: for the store, and at this till.
         var after = FeatureSet.Resolve(choices.Venue, rows.Where(r => db.Entry(r).State != EntityState.Deleted), null);
         var turnedOff = FeatureCatalog.All.Where(f => before.IsOn(f) && !after.IsOn(f)).ToList();
@@ -149,6 +154,15 @@ public class FeatureService(IDbContextFactory<PosDbContext> factory, DeliverySer
                 // They are opened again and paid from the register's list, which would go out of sight.
                 var unpaid = await db.Orders.CountAsync(o => o.Status == OrderStatus.Open, ct);
                 return unpaid > 0 ? Loc.T("Features.UnpaidOrders", unpaid) : null;
+
+            case Feature.Tables:
+                var seated = await db.Orders.CountAsync(o => o.Status == OrderStatus.Open && o.TableId != null, ct);
+                return seated > 0 ? Loc.T("Features.TablesBusy", seated) : null;
+
+            case Feature.Courses:
+                // Items on hold are sent with a button that would go out of sight.
+                var held = await db.OrderLines.CountAsync(l => l.IsHeld && l.Order!.Status == OrderStatus.Open, ct);
+                return held > 0 ? Loc.T("Features.ItemsOnHold", held) : null;
 
             default:
                 return null;
