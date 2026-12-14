@@ -258,9 +258,11 @@ public class BarAndComboTests
     {
         await using var pub = await SetUpAsync();
         var sale = await pub.Db.Sales.CompleteSaleAsync(pub.Sale(pub.ComboLine(3, drink: pub.Beer)));
+        var shift = await pub.Db.OpenShiftAsync(pub.Db.Manager); // cash comes out of a drawer
         await pub.Db.Returns.ProcessReturnAsync(new ReturnRequest
         {
-            SaleId = sale.Id, UserId = pub.Db.Manager.Id, RefundTo = RefundDestination.Cash, Lines = [new ReturnLineRequest(sale.Lines[0].Id, 1)], Reason = "Flat beer",
+            SaleId = sale.Id, UserId = pub.Db.Manager.Id, ShiftId = shift.Id, RefundTo = RefundDestination.Cash,
+            Lines = [new ReturnLineRequest(sale.Lines[0].Id, 1)], Reason = "Flat beer",
         });
         Assert.Equal(8, (await pub.Db.GetItemAsync(pub.Beer.Id)).StockQuantity);
 
