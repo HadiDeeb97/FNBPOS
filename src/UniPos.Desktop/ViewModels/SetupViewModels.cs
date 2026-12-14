@@ -84,13 +84,16 @@ public sealed partial class CategoriesViewModel(IDialogService dialogs, Category
     partial void OnSelectedCategoryChanged(Category? value)
     {
         if (value is null) return;
-        Editing = new Category { Id = value.Id, Name = value.Name, Description = value.Description, IsActive = value.IsActive, Course = value.Course };
+        Editing = new Category { Id = value.Id, Name = value.Name, Description = value.Description, IsActive = value.IsActive, Course = value.Course, AgeRestricted = value.AgeRestricted };
     }
 
     public IReadOnlyList<Course> Courses { get; } = Enum.GetValues<Course>();
 
     /// <summary>Where the store serves in courses.</summary>
     public bool ShowCourses => session.Features.Courses;
+
+    /// <summary>Where the till asks the customer's age.</summary>
+    public bool ShowAgeCheck => session.Features.AgeCheck;
 
     private async Task LoadAsync(int? selectId = null)
     {

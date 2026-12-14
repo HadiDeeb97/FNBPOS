@@ -257,6 +257,8 @@
                                     <TextBox Text="{Binding SelectedSale.Notes, Mode=OneWay}" Style="{StaticResource SelectableText}" MaxHeight="90" infra:WheelToParent.IsEnabled="True" />
                                 </DockPanel>
                             </Border>
+                            <TextBlock Text="{Binding AgeCheckText}" Style="{StaticResource HintText}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                       Visibility="{Binding AgeCheckText, Converter={StaticResource HasValueToVis}}" />
                             <Border Style="{StaticResource DangerBanner}" Margin="0,10,0,0"
                                     Visibility="{Binding SelectedSale.VoidReason, Converter={StaticResource HasValueToVis}}">
                                 <TextBlock Text="{Binding SelectedSale.VoidReason, StringFormat={l:T History.VoidedReason}}" Foreground="#991B1B" TextWrapping="Wrap" />
@@ -313,6 +315,10 @@
                                                 <TextBlock Text="{Binding ListPrice, Converter={StaticResource Money}}" TextDecorations="Strikethrough" Style="{StaticResource MutedText}"
                                                            FontSize="11.5" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{l:T Register.ShelfPrice}"
                                                            Visibility="{Binding PriceChanged, Converter={StaticResource BoolToVis}}" />
+                                                <!-- So does a happy hour's, with the normal price -->
+                                                <TextBlock Text="{Binding RegularPrice, Converter={StaticResource Money}}" TextDecorations="Strikethrough" Style="{StaticResource MutedText}"
+                                                           FontSize="11.5" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{Binding PriceRuleName}"
+                                                           Visibility="{Binding RegularPrice, Converter={StaticResource HasValueToVis}}" />
                                                 <TextBlock Text="{Binding UnitPrice, Converter={StaticResource Money}}" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </DataTemplate>

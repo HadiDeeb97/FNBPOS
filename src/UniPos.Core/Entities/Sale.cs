@@ -115,6 +115,11 @@ public class Sale : Entity
     public int? DeliverySettlementId { get; set; }
     public DeliverySettlement? DeliverySettlement { get; set; }
 
+    /// <summary>Who confirmed the customer is old enough for what was sold, and when; null when nobody had to.</summary>
+    public int? AgeCheckedByUserId { get; set; }
+    public User? AgeCheckedBy { get; set; }
+    public DateTime? AgeCheckedAt { get; set; }
+
     public DateTime? VoidedAt { get; set; }
     public int? VoidedByUserId { get; set; }
     public string? VoidReason { get; set; }
@@ -160,6 +165,10 @@ public class SaleLine : Entity
     /// <summary>The menu price (with options) at the time of sale when the cashier typed another price; empty otherwise.</summary>
     public decimal? ListPrice { get; set; }
 
+    /// <summary>The normal price, and what made it cheaper ("Happy hour"), when it was sold at a happy hour's price; null otherwise.</summary>
+    public decimal? RegularPrice { get; set; }
+    public string? PriceRuleName { get; set; }
+
     public bool PriceChanged => ListPrice is { } shelf && shelf != UnitPrice;
 
     public decimal UnitCost { get; set; }
@@ -178,6 +187,9 @@ public class SaleLine : Entity
 
     /// <summary>The options picked, one row each, for reports (what sells with what).</summary>
     public List<SaleLineModifier> Modifiers { get; set; } = [];
+
+    /// <summary>What was picked in a combo; empty for any other item.</summary>
+    public List<SaleLinePart> Parts { get; set; } = [];
 }
 
 /// <summary>An option picked on a sale line, as it was when sold.</summary>
@@ -195,6 +207,9 @@ public class SaleLineModifier : Entity
     /// <summary>Added to the price of one item.</summary>
     public decimal Price { get; set; }
     public decimal Cost { get; set; }
+
+    /// <summary>The part of the combo it was picked for (<see cref="LinePart.Number"/>); null for an option of the item itself.</summary>
+    public int? PartNumber { get; set; }
 }
 
 public class Payment : Entity

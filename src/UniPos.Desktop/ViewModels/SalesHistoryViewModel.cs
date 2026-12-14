@@ -3,6 +3,7 @@ using UniPos.Core.Entities;
 using UniPos.Core.Localization;
 using UniPos.Core.Receipts;
 using UniPos.Core.Security;
+using UniPos.Core.Text;
 using UniPos.Data.Services;
 using UniPos.Desktop.Infrastructure;
 using UniPos.Desktop.Services;
@@ -64,6 +65,9 @@ public sealed partial class SalesHistoryViewModel(
     [NotifyCanExecuteChangedFor(nameof(ReprintCommand), nameof(VoidCommand), nameof(DeleteCommand), nameof(ReturnCommand))]
     public partial Sale? SelectedSale { get; set; }
 
+    /// <summary>"Age checked by Casey, 21:40"; null when nobody had to ask.</summary>
+    public string? AgeCheckText => SelectedSale is { AgeCheckedAt: { } at } sale ? Loc.T("Age.Checked", sale.AgeCheckedBy?.FullName ?? "?", DateText.DateTime(at)) : null;
+
     /// <summary>Shown over the list while the latest sales are being fetched (changing dates, search or filters).</summary>
     [ObservableProperty]
     public partial bool IsLoading { get; private set; }
@@ -74,6 +78,7 @@ public sealed partial class SalesHistoryViewModel(
     /// <summary>The list comes without items (much quicker): the sale opened gets its items now.</summary>
     partial void OnSelectedSaleChanged(Sale? value)
     {
+        OnPropertyChanged(nameof(AgeCheckText));
         if (value is { Lines.Count: 0 }) _ = LoadLinesAsync(value);
     }
 

@@ -25,12 +25,17 @@ public sealed record OpenOrderListRow(OpenOrderRow Row)
 
 /// <summary>The orders waiting to be paid, at every till: choose one to add to it, print its bill or take its payment.</summary>
 /// <param name="tableId">Only the bills of this table (one split between its guests).</param>
-public sealed partial class OpenOrdersViewModel(IDialogService dialogs, OrderService orders, string tillId, int? tableId = null, string? title = null)
+/// <param name="exceptId">Leaves out this order (the one that joins another).</param>
+/// <param name="openText">What choosing one does; "Open" when not given.</param>
+public sealed partial class OpenOrdersViewModel(IDialogService dialogs, OrderService orders, string tillId, int? tableId = null, string? title = null,
+    int? exceptId = null, string? openText = null)
     : DialogViewModelBase(dialogs)
 {
     public override System.Windows.Size? WindowSize => new(width: 860, height: 480);
 
     public override string Title => title ?? Loc.T("Orders.Title");
+
+    public string OpenText { get; } = openText ?? Loc.T("Orders.Open");
 
     [ObservableProperty]
     public partial List<OpenOrderListRow> Items { get; set; } = [];
@@ -40,7 +45,8 @@ public sealed partial class OpenOrdersViewModel(IDialogService dialogs, OrderSer
     public partial OpenOrderListRow? SelectedItem { get; set; }
 
     /// <summary>The order chosen to open on the register.</summary>
-    public int? ChosenId { get; private set; }
+    public OpenOrderRow? Chosen { get; private set; }
+    public int? ChosenId => Chosen?.Order.Id;
 
     public override Task OnOpenedAsync() => RefreshAsync();
 
@@ -50,7 +56,7 @@ public sealed partial class OpenOrdersViewModel(IDialogService dialogs, OrderSer
         var selected = SelectedItem?.Row.Order.Id;
         try
         {
-            Items = (await orders.GetOpenAsync(tillId)).Where(r => tableId is null || r.Order.TableId == tableId).Select(r => new OpenOrderListRow(r)).ToList();
+            Items = (await orders.GetOpenAsync(tillId)).Where(r => (tableId is null || r.Order.TableId == tableId) && r.Order.Id != exceptId).Select(r => new OpenOrderListRow(r)).ToList();
             SelectedItem = Items.FirstOrDefault(i => i.Row.Order.Id == selected) ?? Items.FirstOrDefault();
         }
         catch (Exception ex)
@@ -62,11 +68,30 @@ public sealed partial class OpenOrdersViewModel(IDialogService dialogs, OrderSer
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void Open()
     {
-        ChosenId = SelectedItem!.Row.Order.Id;
+        Chosen = SelectedItem!.Row;
         Close(true);
     }
 
     private bool HasSelection() => SelectedItem is not null;
+
+    [RelayCommand]
+    private void Cancel() => Close(false);
+}
+
+/// <summary>Which free table people sit down at.</summary>
+public sealed partial class PickTableViewModel(IDialogService dialogs, IReadOnlyList<DiningTable> tables, string orderName) : DialogViewModelBase(dialogs)
+{
+    public override string Title => Loc.T("Orders.Seat");
+    public string Message => Loc.T("Orders.SeatPick", orderName);
+    public IReadOnlyList<DiningTable> Tables { get; } = tables;
+    public DiningTable? Chosen { get; private set; }
+
+    [RelayCommand]
+    private void Pick(DiningTable table)
+    {
+        Chosen = table;
+        Close(true);
+    }
 
     [RelayCommand]
     private void Cancel() => Close(false);

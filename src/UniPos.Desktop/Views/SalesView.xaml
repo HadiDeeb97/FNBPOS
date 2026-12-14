@@ -111,8 +111,16 @@
                                             <DockPanel DockPanel.Dock="Bottom">
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Stock, StringFormat={l:T Register.InStockFormat}}" FontSize="11" Style="{StaticResource MutedText}" VerticalAlignment="Bottom"
                                                            Visibility="{Binding Product.TrackStock, Converter={StaticResource BoolToVis}}" />
-                                                <TextBlock Text="{Binding PriceText}" FontWeight="SemiBold" FontSize="13.5" Foreground="{StaticResource PrimaryDarkBrush}" />
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding PriceText}" FontWeight="SemiBold" FontSize="13.5" Foreground="{StaticResource PrimaryDarkBrush}" />
+                                                    <!-- The normal price during a happy hour -->
+                                                    <TextBlock Text="{Binding RegularText}" TextDecorations="Strikethrough" Style="{StaticResource MutedText}" FontSize="11" Margin="5,0,0,1" VerticalAlignment="Bottom"
+                                                               Visibility="{Binding RegularText, Converter={StaticResource HasValueToVis}}" />
+                                                </StackPanel>
                                             </DockPanel>
+                                            <!-- Not served at this hour: when it is -->
+                                            <TextBlock DockPanel.Dock="Bottom" Text="{Binding NotServed}" Foreground="{StaticResource DangerBrush}" FontSize="10.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding NotServed}"
+                                                       Visibility="{Binding NotServed, Converter={StaticResource HasValueToVis}}" />
                                             <TextBlock Text="{Binding Product.Name}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="38" ToolTip="{Binding Product.Name}" />
                                         </DockPanel>
                                     </Button>
@@ -153,6 +161,12 @@
                         <Button Content="{Binding GuestsText}" Command="{Binding EditGuestsCommand}" Margin="0,0,8,8"
                                 Visibility="{Binding ShowGuests, Converter={StaticResource BoolToVis}}" />
                         <Button Content="{Binding ServerText}" Command="{Binding ChangeServerCommand}" Margin="0,0,8,8"
+                                Visibility="{Binding HasOrder, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{l:T Orders.Seat}" Command="{Binding SeatCommand}" ToolTip="{l:T Orders.SeatTip}" Margin="0,0,8,8"
+                                Visibility="{Binding ShowSeat, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{l:T Orders.Unseat}" Command="{Binding UnseatCommand}" ToolTip="{l:T Orders.UnseatTip}" Margin="0,0,8,8"
+                                Visibility="{Binding ShowUnseat, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{l:T Orders.JoinButton}" Command="{Binding JoinOrderCommand}" ToolTip="{l:T Orders.JoinTip}" Margin="0,0,8,8"
                                 Visibility="{Binding HasOrder, Converter={StaticResource BoolToVis}}" />
                     </WrapPanel>
                     <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Visibility="{Binding HasOrder, Converter={StaticResource BoolToVis}}">
@@ -229,6 +243,9 @@
                                             <TextBlock Text="{Binding Note, StringFormat={l:T Register.LineNoteShown}}" FontSize="12.5" FontStyle="Italic"
                                                        Foreground="{StaticResource PrimaryDarkBrush}" TextWrapping="Wrap" TextTrimming="None" Margin="0,2,0,0"
                                                        Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
+                                            <!-- Cheaper at this hour -->
+                                            <TextBlock Text="{Binding DealText}" FontSize="12" Foreground="{StaticResource SuccessBrush}" TextWrapping="Wrap" TextTrimming="None" Margin="0,2,0,0"
+                                                       Visibility="{Binding DealText, Converter={StaticResource HasValueToVis}}" />
                                             <Border Style="{StaticResource Chip}" Padding="7,1" Margin="0,3,0,0" Background="{StaticResource HoverBrush}" HorizontalAlignment="Left"
                                                     Visibility="{Binding IsAtKitchen, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="{l:T Orders.SentItem}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource MutedTextBrush}" />
@@ -331,10 +348,10 @@
                         <DataGrid x:Name="ResultsGrid" Style="{StaticResource CardGrid}" ItemsSource="{Binding SearchResults}" SelectedItem="{Binding SelectedResult}"
                                   BorderThickness="0,1,0,0" MouseDoubleClick="OnResultDoubleClick" PreviewKeyDown="OnResultsKeyDown" infra:LayoutMemory.Key="Register.Results">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="{l:T Common.Product}" Binding="{Binding Name}" Width="*" MinWidth="140" FontWeight="SemiBold" />
-                                <DataGridTextColumn Header="{l:T Common.Category}" Binding="{Binding Category.Name}" Width="Auto" MinWidth="110" />
-                                <DataGridTextColumn Header="{l:T Menu.Code}" Binding="{Binding Sku}" Width="Auto" MinWidth="80" />
-                                <DataGridTextColumn Header="{l:T Common.Price}" Binding="{Binding Price, Converter={StaticResource Money}}" Width="Auto" MinWidth="95" ElementStyle="{StaticResource StrongRightCell}" />
+                                <DataGridTextColumn Header="{l:T Common.Product}" Binding="{Binding Product.Name}" Width="*" MinWidth="140" FontWeight="SemiBold" />
+                                <DataGridTextColumn Header="{l:T Common.Category}" Binding="{Binding Product.Category.Name}" Width="Auto" MinWidth="110" />
+                                <DataGridTextColumn Header="{l:T Menu.Code}" Binding="{Binding Product.Sku}" Width="Auto" MinWidth="80" />
+                                <DataGridTextColumn Header="{l:T Common.Price}" Binding="{Binding PriceText}" Width="Auto" MinWidth="95" ElementStyle="{StaticResource StrongRightCell}" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </DockPanel>
@@ -492,7 +509,7 @@
                 </UniformGrid>
                 <!-- Pay later: keep the order open (or send what was added to it), the list of open orders, and the bill -->
                 <UniformGrid Columns="3" Margin="0,0,-8,0" Visibility="{Binding ShowOpenOrders, Converter={StaticResource BoolToVis}}">
-                    <Button Command="{Binding KeepOpenCommand}" ToolTip="{Binding KeepOpenTip}" IsEnabled="{Binding HasItems}" Margin="0,0,8,8" Padding="6,0" MinHeight="44">
+                    <Button Command="{Binding KeepOpenCommand}" ToolTip="{Binding KeepOpenTip}" IsEnabled="{Binding CanKeepOpen}" Margin="0,0,8,8" Padding="6,0" MinHeight="44">
                         <TextBlock Text="{Binding KeepOpenText}" TextAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold" />
                     </Button>
                     <Button Command="{Binding OpenOrdersCommand}" ToolTip="{l:T Orders.ListTip}" Margin="0,0,8,8" Padding="6,0" MinHeight="44">

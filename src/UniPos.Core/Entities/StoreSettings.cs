@@ -27,6 +27,9 @@ public class StoreSettings : Entity
     /// </summary>
     public decimal ServiceChargePercent { get; set; } = 10m;
 
+    /// <summary>The age the till asks about before selling restricted items, where the age check is on.</summary>
+    public int MinimumAge { get; set; } = 18;
+
     public string CurrencySymbol { get; set; } = "$";
     public string ReceiptFooter { get; set; } = "Thank you for your visit!";
     public int ReceiptWidth { get; set; } = 42;

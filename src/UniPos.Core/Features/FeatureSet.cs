@@ -24,6 +24,10 @@ public sealed class FeatureSet : IEquatable<FeatureSet>
     public bool Tips => IsOn(Feature.Tips);
     public bool Tables => IsOn(Feature.Tables) && OpenOrders;
     public bool Courses => IsOn(Feature.Courses) && OpenOrders;
+    public bool HappyHour => IsOn(Feature.HappyHour);
+    public bool OrderTypePrices => IsOn(Feature.OrderTypePrices);
+    public bool Combos => IsOn(Feature.Combos);
+    public bool AgeCheck => IsOn(Feature.AgeCheck);
 
     /// <summary>
     /// The features on at <paramref name="tillId"/>: the till's own switch where it may have one, else the store's,

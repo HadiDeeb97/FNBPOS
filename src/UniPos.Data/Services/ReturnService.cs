@@ -123,8 +123,8 @@ public class ReturnService(IDbContextFactory<PosDbContext> factory)
                 Restocked = req.Restock,
             });
 
-            if (req.Restock)
-                StockLedger.Apply(db, line.Product!, req.Quantity, StockMovementType.Return, user.Id, ret.ReturnNumber, QueryHelpers.Clean(request.Reason));
+            foreach (var product in req.Restock ? StockLedger.Contents(line) : [])
+                StockLedger.Apply(db, product, req.Quantity, StockMovementType.Return, user.Id, ret.ReturnNumber, QueryHelpers.Clean(request.Reason));
         }
 
         if (sale.Customer is { } customer)
@@ -185,6 +185,7 @@ public class ReturnService(IDbContextFactory<PosDbContext> factory)
     {
         var sale = await db.Sales
             .Include(s => s.Lines).ThenInclude(l => l.Product)
+            .Include(s => s.Lines).ThenInclude(l => l.Parts).ThenInclude(p => p.Product)
             .Include(s => s.Payments)
             .Include(s => s.Customer)
             .AsSplitQuery()

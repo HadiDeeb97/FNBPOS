@@ -1,4 +1,5 @@
 using UniPos.Core;
+using UniPos.Core.Menu;
 using UniPos.Core.Pricing;
 
 namespace UniPos.Data.Services;
@@ -6,13 +7,16 @@ namespace UniPos.Data.Services;
 /// <summary>
 /// A cart line: an item with the options picked for it (<paramref name="Options"/>, modifier ids).
 /// <paramref name="UnitPrice"/> is a price typed at the till instead of the menu price (options included).
+/// <paramref name="Combo"/> is what was picked in a combo, which has no options of its own.
 /// On an open order, <paramref name="Hold"/> keeps it from the kitchen until its <paramref name="Course"/> is fired.
 /// </summary>
 public sealed record CheckoutLine(
     int ProductId, int Quantity, DiscountType DiscountType = DiscountType.None, decimal DiscountValue = 0m, decimal? UnitPrice = null,
-    IReadOnlyList<int>? Options = null, string? Note = null, Course Course = Course.None, bool Hold = false)
+    IReadOnlyList<int>? Options = null, string? Note = null, Course Course = Course.None, bool Hold = false,
+    IReadOnlyList<ComboPick>? Combo = null)
 {
     public IReadOnlyList<int> PickedOptions => Options ?? [];
+    public IReadOnlyList<ComboPick> PickedParts => Combo ?? [];
 }
 
 /// <param name="Tip">Added to a card payment on top of <paramref name="Amount"/>; not part of the sale.</param>
@@ -48,6 +52,15 @@ public sealed record CheckoutRequest
 
     /// <summary>The <see cref="Core.Entities.Order.Version"/> the till showed: refused when another till changed the order since.</summary>
     public int OrderVersion { get; init; }
+
+    /// <summary>
+    /// When the till worked out the prices it shows: the menu is priced as it was then, so a happy hour ending while the
+    /// customer pays doesn't change what they were told. Null, or too long ago: priced now.
+    /// </summary>
+    public DateTime? PricedAt { get; init; }
+
+    /// <summary>The cashier confirmed the customer is old enough. Asked for when the cart has items that need it.</summary>
+    public bool AgeChecked { get; init; }
 
     /// <summary>The total the customer was shown; the sale is refused when it comes to something else. Null: not checked.</summary>
     public decimal? ExpectedTotal { get; init; }
@@ -113,7 +126,7 @@ public sealed record CheckoutRequest
 }
 
 public sealed record HeldCartLine(int ProductId, int Quantity, DiscountType DiscountType, decimal DiscountValue, decimal? UnitPrice = null,
-    IReadOnlyList<int>? Options = null, string? Note = null, Course? Course = null);
+    IReadOnlyList<int>? Options = null, string? Note = null, Course? Course = null, IReadOnlyList<ComboPick>? Combo = null);
 
 public sealed record HeldCart(
     IReadOnlyList<HeldCartLine> Lines,

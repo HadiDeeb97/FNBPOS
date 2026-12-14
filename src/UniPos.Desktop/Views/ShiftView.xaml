@@ -205,7 +205,22 @@
                             <TextBlock Text="{l:T Shift.EndOfDay}" Style="{StaticResource SectionTitle}" />
                             <TextBlock Text="{l:T Shift.CountHint}" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
                             <Border Style="{StaticResource Banner}" Margin="0,12,0,0" Visibility="{Binding OpenOrdersText, Converter={StaticResource HasValueToVis}}">
-                                <TextBlock Text="{Binding OpenOrdersText}" TextWrapping="Wrap" />
+                                <StackPanel>
+                                    <TextBlock Text="{Binding OpenOrdersText}" TextWrapping="Wrap" />
+                                    <!-- Which ones, to ask for their payment before closing -->
+                                    <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
+                                        <ItemsControl ItemsSource="{Binding Summary.OpenOrderList}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,1,10,1" MaxWidth="420" HorizontalAlignment="Left">
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Amount, Converter={StaticResource Money}}" FontWeight="SemiBold" Margin="24,0,0,0" />
+                                                        <TextBlock Text="{Binding Name}" MinWidth="200" TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </StackPanel>
                             </Border>
                             <Border Style="{StaticResource Banner}" Margin="0,12,0,0" Visibility="{Binding TipsText, Converter={StaticResource HasValueToVis}}">
                                 <TextBlock Text="{Binding TipsText}" TextWrapping="Wrap" FontWeight="SemiBold" />

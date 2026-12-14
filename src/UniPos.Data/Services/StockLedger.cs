@@ -7,6 +7,9 @@ namespace UniPos.Data.Services;
 /// <summary>Every stock change goes through here so the movement history always reconciles.</summary>
 internal static class StockLedger
 {
+    /// <summary>The items that left the stock with a sold line: the item, or what was picked in a combo.</summary>
+    public static IEnumerable<Product> Contents(SaleLine line) => line.Parts.Count > 0 ? line.Parts.Select(p => p.Product!) : [line.Product!];
+
     /// <summary>
     /// Moves stock of a counted item. An item made to order (<see cref="Product.TrackStock"/> off) has no stock: selling,
     /// refunding or voiding it moves nothing (null is returned), and receiving or adjusting it is refused.

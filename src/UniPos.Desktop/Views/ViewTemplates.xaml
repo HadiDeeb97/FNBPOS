@@ -19,6 +19,7 @@
     <DataTemplate DataType="{x:Type vm:SuppliersViewModel}"><v:SuppliersView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:CategoriesViewModel}"><v:CategoriesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ModifierGroupsViewModel}"><v:ModifierGroupsView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:TimeRulesViewModel}"><v:TimeRulesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ShiftViewModel}"><v:ShiftView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ReportsViewModel}"><v:ReportsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:UsersViewModel}"><v:UsersView /></DataTemplate>
@@ -49,6 +50,8 @@
     <DataTemplate DataType="{x:Type dlg:SettleDeliveriesViewModel}"><vd:SettleDeliveriesView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:DeliveryPartnersViewModel}"><vd:DeliveryPartnersView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:ModifierPickerViewModel}"><vd:ModifierPickerView /></DataTemplate>
+    <DataTemplate DataType="{x:Type dlg:ComboPickerViewModel}"><vd:ComboPickerView /></DataTemplate>
+    <DataTemplate DataType="{x:Type dlg:PickTableViewModel}"><vd:PickTableView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:ProductEditorViewModel}"><vd:ProductEditorView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:StockAdjustViewModel}"><vd:StockAdjustView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:PurchaseOrderEditorViewModel}"><vd:PurchaseOrderEditorView /></DataTemplate>

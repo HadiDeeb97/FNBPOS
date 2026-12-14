@@ -50,6 +50,12 @@ public sealed record OrderRound
     /// <summary>Manager who approved a discount or price above the cashier's limit (if any).</summary>
     public int? ApprovedByUserId { get; init; }
 
+    /// <summary>When the till worked out the prices it shows; see <see cref="CheckoutRequest.PricedAt"/>.</summary>
+    public DateTime? PricedAt { get; init; }
+
+    /// <summary>The waiter confirmed the customers are old enough. Asked once per order, when it first has items that need it.</summary>
+    public bool AgeChecked { get; init; }
+
     public bool RemoveServiceCharge { get; init; }
     public int? ServiceChargeApprovedByUserId { get; init; }
 }
@@ -161,7 +167,10 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
             line.UnitPrice = edit.UnitPrice is { } price ? Checkout.CheckPrice(price) : line.MenuPrice;
         }
 
-        var added = round.NewLines.Count == 0 ? [] : await Checkout.PriceAsync(db, round.NewLines, ct);
+        var added = round.NewLines.Count == 0 ? []
+            : await Checkout.PriceAsync(db, round.NewLines, features, order.OrderType, Checkout.PricingTime(round.PricedAt, now), ct);
+        if (Checkout.CheckAge(features, settings, added, round.AgeChecked || order.AgeCheckedAt is not null) && order.AgeCheckedAt is null)
+            (order.AgeCheckedByUserId, order.AgeCheckedAt) = (user.Id, now);
         if (!settings.AllowNegativeStock) await CheckStockAsync(db, added, ct);
         if (added.Count > 0) order.Rounds++;
         foreach (var l in added)
@@ -172,10 +181,12 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
                 MenuPrice = l.MenuPrice, UnitPrice = l.Charged, UnitCost = l.Cost, Quantity = l.Quantity,
                 DiscountType = l.DiscountType, DiscountValue = l.DiscountValue, AddedAt = now, Round = order.Rounds,
                 Course = features.Courses ? l.Course : Course.None, IsHeld = features.Courses && l.Hold && l.Course != Course.None,
+                RegularPrice = l.RegularPrice, PriceRuleName = l.RuleName,
                 Modifiers = l.Options.Select(o => new OrderLineModifier
                 {
-                    ModifierId = o.ModifierId, GroupName = o.GroupName, Name = o.Name, Price = o.Price, Cost = o.Cost,
+                    ModifierId = o.ModifierId, GroupName = o.GroupName, Name = o.Name, Price = o.Price, Cost = o.Cost, PartNumber = o.Part,
                 }).ToList(),
+                Parts = l.Parts.Select(p => p.CopyTo(new OrderLinePart())).ToList(),
             });
         }
 
@@ -197,7 +208,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
         var tickets = features.KitchenTickets
             ? Checkout.AddTickets(db,
                 added.Where(l => !features.Courses || !l.Hold || l.Course == Course.None)
-                    .Select(l => Checkout.TicketLine(features.Courses ? l : l with { Course = Course.None })),
+                    .SelectMany(l => Checkout.TicketLines(features.Courses ? l : l with { Course = Course.None })),
                 () => NewTicket(order, now, order.Rounds))
             : [];
         await SaveAsync(db, ct);
@@ -285,7 +296,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
             CartDiscountType = order.CartDiscountType, CartDiscountValue = order.CartDiscountValue,
             ApprovedByUserId = order.ApprovedByUserId, ApprovedReductionPercent = order.ApprovedReductionPercent,
             ServiceChargeRemovedByUserId = order.ServiceChargeRemovedByUserId, SplitFromOrderId = rootId,
-            TableId = order.TableId, ServerId = order.ServerId,
+            TableId = order.TableId, ServerId = order.ServerId, AgeCheckedByUserId = order.AgeCheckedByUserId, AgeCheckedAt = order.AgeCheckedAt,
         };
 
         var before = OrderPricing.Totals(order, settings, features);
@@ -299,10 +310,12 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
                 MenuPrice = line.MenuPrice, UnitPrice = line.UnitPrice, UnitCost = line.UnitCost, Quantity = quantity,
                 DiscountType = line.DiscountType, DiscountValue = DiscountFor(line, quantity), BelowCostApprovedAt = line.BelowCostApprovedAt,
                 AddedAt = line.AddedAt, Round = line.Round, Course = line.Course, IsHeld = line.IsHeld,
+                RegularPrice = line.RegularPrice, PriceRuleName = line.PriceRuleName,
                 Modifiers = line.Modifiers.Select(m => new OrderLineModifier
                 {
-                    ModifierId = m.ModifierId, GroupName = m.GroupName, Name = m.Name, Price = m.Price, Cost = m.Cost,
+                    ModifierId = m.ModifierId, GroupName = m.GroupName, Name = m.Name, Price = m.Price, Cost = m.Cost, PartNumber = m.PartNumber,
                 }).ToList(),
+                Parts = PricedLine.FromOrder(line).Parts.Select(p => p.CopyTo(new OrderLinePart())).ToList(),
             });
             TakeOff(db, order, line, quantity);
         }
@@ -359,7 +372,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
             line.Round = order.Rounds;
         }
         var tickets = features.KitchenTickets
-            ? Checkout.AddTickets(db, lines.Select(l => Checkout.TicketLine(PricedLine.FromOrder(l))), () =>
+            ? Checkout.AddTickets(db, lines.SelectMany(l => Checkout.TicketLines(PricedLine.FromOrder(l))), () =>
             {
                 var ticket = NewTicket(order, now, order.Rounds);
                 ticket.Kind = TicketKind.Fire;
@@ -425,6 +438,30 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
 
         var target = there.FirstOrDefault(o => o.SplitFromOrderId is null) ?? there[0];
         var sources = there.Where(o => o != target).Concat(moved).ToList();
+        target.SplitFromOrderId = null; // the one bill of the table now
+        return await JoinAsync(db, target, sources, target.Table!.Name, userId, settings, features, ct);
+    }
+
+    /// <summary>
+    /// Two bills become one: everything on <paramref name="fromOrderId"/> goes to <paramref name="intoOrderId"/>, which keeps
+    /// its name or table. For two tabs paid together, a tab that joins a table, or a split bill put back.
+    /// </summary>
+    public async Task<OrderResult> JoinOrdersAsync(int fromOrderId, int version, int intoOrderId, int userId, string? tillId = null, CancellationToken ct = default)
+    {
+        if (fromOrderId == intoOrderId) throw new BusinessRuleException(Loc.T("Err.JoinSameOrder"));
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var (_, settings, features) = await StartAsync(db, userId, tillId, ct);
+        var from = await LoadOpenAsync(db, fromOrderId, version, ct);
+        // The other one as it is now: nobody at this till is looking at it.
+        var intoVersion = await db.Orders.Where(o => o.Id == intoOrderId).Select(o => o.Version).FirstOrDefaultAsync(ct);
+        var into = await LoadOpenAsync(db, intoOrderId, intoVersion, ct);
+        return await JoinAsync(db, into, [from], into.Label, userId, settings, features, ct);
+    }
+
+    /// <summary>Puts everything on <paramref name="sources"/> on <paramref name="target"/>, called <paramref name="label"/> from now on.</summary>
+    private async Task<OrderResult> JoinAsync(PosDbContext db, Order target, List<Order> sources, string label, int userId,
+        StoreSettings settings, FeatureSet features, CancellationToken ct)
+    {
         var all = sources.Prepend(target).ToList();
         var now = DateTime.Now;
 
@@ -435,13 +472,13 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
                                        && o.CartDiscountType != DiscountType.Amount);
         var discount = before.Sum(b => b.Totals.CartDiscount);
         var withinLimits = before.All(b => Reduction(b.Order, b.Totals) <= Math.Max(settings.MaxCashierDiscountPercent, b.Order.ApprovedReductionPercent));
-        var table = target.Table!;
 
         var tickets = new List<KitchenTicket>();
         foreach (var source in sources)
         {
-            if (features.KitchenTickets && source.TableId != target.TableId)
-                tickets.AddRange(await MovedTicketsAsync(db, source, $"{source.Table!.Name} → {table.Name}", now, ct, newLabel: table.Name));
+            // Not for bills of one table: what was made for them goes to the same place.
+            if (features.KitchenTickets && (source.TableId != target.TableId || source.TableId is null))
+                tickets.AddRange(await MovedTicketsAsync(db, source, $"{source.Table?.Name ?? source.Label} → {label}", now, ct, newLabel: label));
 
             foreach (var line in source.Lines.ToList())
             {
@@ -452,6 +489,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
             foreach (var taken in await db.OrderVoids.Where(v => v.OrderId == source.Id).ToListAsync(ct)) taken.Order = target;
             target.CustomerId ??= source.CustomerId;
             target.ApprovedByUserId ??= source.ApprovedByUserId;
+            if (target.AgeCheckedAt is null) (target.AgeCheckedByUserId, target.AgeCheckedAt) = (source.AgeCheckedByUserId, source.AgeCheckedAt);
             if (source.Notes is { } note && !(target.Notes ?? "").Contains(note, StringComparison.Ordinal))
                 target.Notes = QueryHelpers.Clean($"{target.Notes}\n{note}") is { Length: > 1000 } full ? full[..1000] : QueryHelpers.Clean($"{target.Notes}\n{note}");
             source.Status = OrderStatus.Merged;
@@ -461,8 +499,9 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
         }
         foreach (var ticket in tickets) ticket.Order = target;
 
-        target.Label = table.Name;
-        target.SplitFromOrderId = null; // the one bill of the table now
+        target.Label = label;
+        // Split from a bill that is now on this one: it is the first bill itself.
+        if (sources.Any(s => s.Id == target.SplitFromOrderId)) target.SplitFromOrderId = null;
         target.Rounds = all.Max(o => o.Rounds);
         target.Guests = all.Any(o => o.Guests is not null) ? all.Sum(o => o.Guests ?? 0) : null;
         // The charge comes back unless a manager took it off every one of them.
@@ -476,6 +515,80 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
 
         await SaveTablesAsync(db, ct);
         return await ResultAsync(target, tickets, ct);
+    }
+
+    /// <summary>
+    /// People who ordered under a name sit down: their order, with the bills split from it, goes to a free table and is
+    /// called after it. The stations that made something for them are told.
+    /// </summary>
+    public async Task<OrderResult> SeatAsync(int orderId, int version, int tableId, int? guests, int userId, string? tillId = null, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var (_, _, features) = await StartAsync(db, userId, tillId, ct);
+        if (!features.Tables) throw new BusinessRuleException(Loc.T("Err.TablesOff"));
+        var order = await LoadOpenAsync(db, orderId, version, ct);
+        if (order.TableId is not null) throw new BusinessRuleException(Loc.T("Err.OrderHasTable", order.Label));
+        var table = await FreeTableAsync(db, tableId, ct);
+        var party = await PartyAsync(db, order, ct);
+        var tickets = await RenameAsync(db, party, table, table.Name, features, ct);
+        order.Guests = CheckGuests(guests) ?? order.Guests;
+        foreach (var o in party) o.OrderType = OrderType.EatIn; // they sat down after all
+        await SaveTablesAsync(db, ct);
+        return await ResultAsync(order, tickets, ct);
+    }
+
+    /// <summary>The party leaves its table for the bar: its order goes on under <paramref name="name"/>, and the table is free again.</summary>
+    public async Task<OrderResult> UnseatAsync(int orderId, int version, string name, int userId, string? tillId = null, CancellationToken ct = default)
+    {
+        name = name.Trim();
+        if (name.Length == 0) throw new BusinessRuleException(Loc.T("Err.OpenOrderNeedsName"));
+        if (name.Length > MaxLabelLength) throw new BusinessRuleException(Loc.T("Err.CallNameLength"));
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var (_, _, features) = await StartAsync(db, userId, tillId, ct);
+        var order = await LoadOpenAsync(db, orderId, version, ct);
+        if (order.TableId is not { } tableId) throw new BusinessRuleException(Loc.T("Err.OrderHasNoTable", order.Label));
+        var party = (await AtTableAsync(db, tableId, ct)).OrderBy(o => o.SplitFromOrderId is null ? 0 : 1).ThenBy(o => o.Id).ToList();
+        var tickets = await RenameAsync(db, party, null, name, features, ct);
+        await SaveAsync(db, ct);
+        return await ResultAsync(order, tickets, ct);
+    }
+
+    /// <summary>An order and the open bills split from the same one, the first bill first.</summary>
+    private static async Task<List<Order>> PartyAsync(PosDbContext db, Order order, CancellationToken ct)
+    {
+        var rootId = order.SplitFromOrderId ?? order.Id;
+        var others = await db.Orders
+            .Where(o => o.Status == OrderStatus.Open && o.Id != order.Id && (o.Id == rootId || o.SplitFromOrderId == rootId))
+            .Select(o => new { o.Id, o.Version }).ToListAsync(ct);
+        var party = new List<Order> { order };
+        foreach (var o in others) party.Add(await LoadOpenAsync(db, o.Id, o.Version, ct));
+        return party.OrderBy(o => o.SplitFromOrderId is null ? 0 : 1).ThenBy(o => o.Id).ToList();
+    }
+
+    /// <summary>Gives a whole party another table (or none) and name: "Table 4", and "Table 4 (2)" for a bill split from it.</summary>
+    private static async Task<List<KitchenTicket>> RenameAsync(
+        PosDbContext db, List<Order> party, DiningTable? table, string name, FeatureSet features, CancellationToken ct)
+    {
+        var now = DateTime.Now;
+        var tickets = new List<KitchenTicket>();
+        // With the first bill already paid, the oldest one left takes its place: it is what keeps the table busy.
+        var first = party[0];
+        if (first.SplitFromOrderId is not null)
+        {
+            first.SplitFromOrderId = null;
+            foreach (var other in party.Skip(1)) other.SplitFromOrderId = first.Id;
+        }
+        foreach (var (order, i) in party.Select((o, i) => (o, i)))
+        {
+            var from = order.Label;
+            var suffix = i == 0 ? "" : $" ({i + 1})";
+            order.Label = (name.Length + suffix.Length > MaxLabelLength ? name[..(MaxLabelLength - suffix.Length)] : name) + suffix;
+            order.Table = table;
+            order.TableId = table?.Id;
+            order.ChangedAt = now;
+            if (features.KitchenTickets) tickets.AddRange(await MovedTicketsAsync(db, order, $"{from} → {order.Label}", now, ct));
+        }
+        return tickets;
     }
 
     private static int? CheckGuests(int? guests) =>
@@ -541,6 +654,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
             .Include(o => o.Lines.OrderBy(l => l.Id)).ThenInclude(l => l.Modifiers)
             .Include(o => o.Lines.OrderBy(l => l.Id)).ThenInclude(l => l.Product).ThenInclude(p => p!.Station)
             .Include(o => o.Lines.OrderBy(l => l.Id)).ThenInclude(l => l.Product).ThenInclude(p => p!.Category)
+            .Include(o => o.Lines.OrderBy(l => l.Id)).ThenInclude(l => l.Parts).ThenInclude(p => p.Product).ThenInclude(p => p!.Station)
             .Include(o => o.Table)
             .Include(o => o.Server)
             .AsSplitQuery()
@@ -623,10 +737,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
         }
         if (!features.KitchenTickets) return [];
         return Checkout.AddTickets(db,
-            items.Select(i => (i.Line.Product!, new KitchenTicketLine
-            {
-                ProductName = i.Line.ProductName, Options = i.Line.Options, Note = i.Line.Note, Course = i.Line.Course, Quantity = i.Quantity,
-            })),
+            items.SelectMany(i => Checkout.TicketLines(PricedLine.FromOrder(i.Line) with { Quantity = i.Quantity })),
             () =>
             {
                 var ticket = NewTicket(order, now, round: 1);
@@ -645,15 +756,18 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
     /// <summary>Counted items are only taken from the stock when the order is paid, so what open orders hold is left for them.</summary>
     private static async Task CheckStockAsync(PosDbContext db, IReadOnlyList<PricedLine> added, CancellationToken ct)
     {
-        var counted = added.Where(l => l.Product.TrackStock).GroupBy(l => l.Product).ToList();
+        var counted = added.SelectMany(l => l.Contents.Select(p => (Product: p, l.Quantity))).Where(x => x.Product.TrackStock).GroupBy(x => x.Product).ToList();
         if (counted.Count == 0) return;
         var ids = counted.Select(g => g.Key.Id).ToList();
+        var inCombos = await db.OrderLineParts.Where(p => ids.Contains(p.ProductId) && p.OrderLine!.Order!.Status == OrderStatus.Open)
+            .GroupBy(p => p.ProductId).Select(g => new { g.Key, Quantity = g.Sum(p => p.OrderLine!.Quantity) })
+            .ToDictionaryAsync(x => x.Key, x => x.Quantity, ct);
         var held = await db.OrderLines.Where(l => ids.Contains(l.ProductId) && l.Order!.Status == OrderStatus.Open)
             .GroupBy(l => l.ProductId).Select(g => new { g.Key, Quantity = g.Sum(l => l.Quantity) })
             .ToDictionaryAsync(x => x.Key, x => x.Quantity, ct);
         foreach (var item in counted)
         {
-            var left = item.Key.StockQuantity - held.GetValueOrDefault(item.Key.Id);
+            var left = item.Key.StockQuantity - held.GetValueOrDefault(item.Key.Id) - inCombos.GetValueOrDefault(item.Key.Id);
             var wanted = item.Sum(l => l.Quantity);
             if (wanted > left) throw new BusinessRuleException(Loc.T("Err.NotEnoughStock", item.Key.Name, Math.Max(0, left), wanted));
         }
@@ -662,6 +776,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
     private static IQueryable<Order> Full(IQueryable<Order> orders) =>
         orders
             .Include(o => o.Lines.OrderBy(l => l.Id)).ThenInclude(l => l.Modifiers)
+            .Include(o => o.Lines.OrderBy(l => l.Id)).ThenInclude(l => l.Parts)
             .Include(o => o.Customer)
             .Include(o => o.OpenedBy)
             .Include(o => o.Server)

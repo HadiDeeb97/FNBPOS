@@ -74,7 +74,8 @@ public static class ReceiptBuilder
             Cashier = sale.User?.FullName ?? "",
             Customer = sale.Customer?.FullName,
             Lines = sale.Lines.Select(l => new ReceiptLine(
-                l.ProductName, l.Options, l.Quantity, l.UnitPrice, l.DiscountAmount, l.UnitPrice * l.Quantity)).ToList(),
+                l.ProductName, l.Options, l.Quantity, l.UnitPrice, l.DiscountAmount, l.UnitPrice * l.Quantity)
+                { DealName = l.PriceRuleName, RegularPrice = l.RegularPrice }).ToList(),
             Subtotal = sale.Subtotal,
             Discount = sale.DiscountTotal,
             Tax = sale.TaxTotal,
@@ -124,7 +125,9 @@ public static class ReceiptBuilder
             Cashier = order.Server is null ? cashier : "", // the server's name is what the guests know
             Customer = order.Customer?.FullName,
             Lines = order.Lines.Select((l, i) => new ReceiptLine(
-                l.ProductName, l.Options, l.Quantity, l.UnitPrice, totals.Lines[i].Discount, l.UnitPrice * l.Quantity)).ToList(),
+                l.ProductName, l.Options, l.Quantity, l.UnitPrice, totals.Lines[i].Discount, l.UnitPrice * l.Quantity)
+                // Not when another price was typed over it: that one is the cashier's.
+                { DealName = l.PriceRuleName, RegularPrice = l.UnitPrice == l.MenuPrice ? l.RegularPrice : null }).ToList(),
             Subtotal = totals.Subtotal,
             Discount = totals.DiscountTotal,
             ServiceCharge = totals.ServiceCharge,
@@ -245,6 +248,7 @@ public static class ReceiptBuilder
             if (sum.ClosedAt is not null && sum.TipsOwed > 0) lines.Add(Row("  " + Loc.T("Report.TipsOwed"), M(sum.TipsOwed)));
         }
         if (sum.OpenOrders > 0) lines.Add(Row(Loc.T("Report.OpenOrders"), sum.OpenOrders.ToString()));
+        foreach (var order in sum.OpenOrderList) lines.Add(Row("  " + order.Name, M(order.Amount)));
 
         lines.Add(rule);
         lines.Add(Loc.T("Report.Returns", sum.ReturnsCount));

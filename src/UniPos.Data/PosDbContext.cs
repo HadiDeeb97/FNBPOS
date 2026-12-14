@@ -13,6 +13,11 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
     public DbSet<Modifier> Modifiers => Set<Modifier>();
     public DbSet<ProductModifierGroup> ProductModifierGroups => Set<ProductModifierGroup>();
     public DbSet<SaleLineModifier> SaleLineModifiers => Set<SaleLineModifier>();
+    public DbSet<SaleLinePart> SaleLineParts => Set<SaleLinePart>();
+    public DbSet<ComboPart> ComboParts => Set<ComboPart>();
+    public DbSet<ComboChoice> ComboChoices => Set<ComboChoice>();
+    public DbSet<TimeRule> TimeRules => Set<TimeRule>();
+    public DbSet<TimeRuleTarget> TimeRuleTargets => Set<TimeRuleTarget>();
     public DbSet<Station> Stations => Set<Station>();
     public DbSet<KitchenTicket> KitchenTickets => Set<KitchenTicket>();
     public DbSet<KitchenTicketLine> KitchenTicketLines => Set<KitchenTicketLine>();
@@ -21,6 +26,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
     public DbSet<OrderLineModifier> OrderLineModifiers => Set<OrderLineModifier>();
+    public DbSet<OrderLinePart> OrderLineParts => Set<OrderLinePart>();
     public DbSet<OrderVoid> OrderVoids => Set<OrderVoid>();
     public DbSet<DailyOrderNumber> DailyOrderNumbers => Set<DailyOrderNumber>();
     public DbSet<Customer> Customers => Set<Customer>();
@@ -101,8 +107,30 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             e.HasOne(x => x.Supplier).WithMany().HasForeignKey(x => x.SupplierId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.Station).WithMany().HasForeignKey(x => x.StationId).OnDelete(DeleteBehavior.SetNull);
             e.HasMany(x => x.ModifierGroups).WithOne(g => g.Product).HasForeignKey(g => g.ProductId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.ComboParts).WithOne(c => c.Product).HasForeignKey(c => c.ProductId).OnDelete(DeleteBehavior.Cascade);
             e.Ignore(x => x.IsLowStock);
             e.Ignore(x => x.HasOptions);
+        });
+
+        b.Entity<ComboPart>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.HasMany(x => x.Choices).WithOne(c => c.ComboPart).HasForeignKey(c => c.ComboPartId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // An item in a combo is switched off instead of deleted (ProductService).
+        b.Entity<ComboChoice>(e => e.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict));
+
+        b.Entity<TimeRule>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(Services.TimeRuleService.MaxNameLength).IsRequired();
+            e.HasMany(x => x.Targets).WithOne(t => t.TimeRule).HasForeignKey(t => t.TimeRuleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<TimeRuleTarget>(e =>
+        {
+            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<ProductModifierGroup>(e =>
@@ -209,7 +237,12 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             e.Property(x => x.Note).HasMaxLength(200);
             e.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Modifiers).WithOne(m => m.OrderLine).HasForeignKey(m => m.OrderLineId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Parts).WithOne(p => p.OrderLine).HasForeignKey(p => p.OrderLineId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.PriceRuleName).HasMaxLength(Services.TimeRuleService.MaxNameLength);
         });
+
+        b.Entity<OrderLinePart>(LinePart);
+        b.Entity<SaleLinePart>(LinePart);
 
         b.Entity<OrderLineModifier>(e =>
         {
@@ -277,6 +310,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             e.Property(x => x.CallName).HasMaxLength(60);
             e.Property(x => x.TableName).HasMaxLength(40);
             e.HasOne(x => x.Server).WithMany().HasForeignKey(x => x.ServerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.AgeCheckedBy).WithMany().HasForeignKey(x => x.AgeCheckedByUserId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.DeliveryReference).HasMaxLength(100).UseCollation(CaseInsensitive);
             e.HasIndex(x => x.DeliveryReference);
             e.HasOne(x => x.DeliverySettlement).WithMany(d => d.Sales).HasForeignKey(x => x.DeliverySettlementId).OnDelete(DeleteBehavior.Restrict);
@@ -307,6 +341,8 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             });
             e.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Modifiers).WithOne(m => m.SaleLine).HasForeignKey(m => m.SaleLineId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Parts).WithOne(p => p.SaleLine).HasForeignKey(p => p.SaleLineId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.PriceRuleName).HasMaxLength(Services.TimeRuleService.MaxNameLength);
             // Two tills returning the same item at once: the second save fails instead of refunding it twice.
             e.Property(x => x.ReturnedQuantity).IsConcurrencyToken();
             e.Ignore(x => x.ReturnableQuantity);
@@ -477,6 +513,15 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             e.HasIndex(x => x.ChangedAt);
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         });
+    }
+
+    /// <summary>The same lengths as the lines the parts belong to.</summary>
+    private static void LinePart<T>(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<T> e) where T : LinePart
+    {
+        e.Property(x => x.PartName).HasMaxLength(100).IsRequired();
+        e.Property(x => x.ProductName).HasMaxLength(200).IsRequired();
+        e.Property(x => x.Options).HasMaxLength(500).IsRequired();
+        e.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

@@ -59,9 +59,16 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         var order = request.OrderId is { } orderId
             ? await OrderService.LoadOpenAsync(db, orderId, request.OrderVersion, ct)
             : null;
+        // An online order is delivered; otherwise eat in, unless takeaway was asked where the till offers it.
+        var orderType = order is not null ? order.OrderType
+            : request.Channel != SalesChannel.InStore ? OrderType.Delivery
+            : request.OrderType == OrderType.Takeaway && features.Takeaway ? OrderType.Takeaway
+            : OrderType.EatIn;
         var priced = order is not null
             ? order.Lines.Select(PricedLine.FromOrder).ToList()
-            : await Checkout.PriceAsync(db, request.Lines, ct);
+            : await Checkout.PriceAsync(db, request.Lines, features, orderType, Checkout.PricingTime(request.PricedAt, DateTime.Now), ct);
+        // An order was checked as it was sent.
+        var ageChecked = order is null && Checkout.CheckAge(features, settings, priced, request.AgeChecked);
         if (order?.Lines.FirstOrDefault(l => l.IsHeld) is { } held) throw new BusinessRuleException(Loc.T("Err.ItemsOnHold", held.ProductName));
         if (priced.Count == 0) throw new BusinessRuleException(Loc.T("Err.CartEmpty"));
 
@@ -70,11 +77,6 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             customer = await db.Customers.FirstOrDefaultAsync(c => c.Id == customerId, ct)
                        ?? throw new BusinessRuleException(Loc.T("Err.CustomerNotFound"));
 
-        // An online order is delivered; otherwise eat in, unless takeaway was asked where the till offers it.
-        var orderType = order is not null ? order.OrderType
-            : request.Channel != SalesChannel.InStore ? OrderType.Delivery
-            : request.OrderType == OrderType.Takeaway && features.Takeaway ? OrderType.Takeaway
-            : OrderType.EatIn;
         var serviceRemovedBy = order?.ServiceChargeRemovedByUserId;
         if (order is null && request.RemoveServiceCharge
             && OrderPricing.ServiceChargePercent(settings, features, request.Channel, orderType, removed: false) > 0)
@@ -119,6 +121,8 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             TableName = order?.Table?.Name,
             Guests = order?.Guests,
             ServerId = order?.ServerId ?? user.Id,
+            AgeCheckedByUserId = ageChecked ? user.Id : order?.AgeCheckedByUserId,
+            AgeCheckedAt = ageChecked ? DateTime.Now : order?.AgeCheckedAt,
         };
         if (sale.CallName?.Length > 60) throw new BusinessRuleException(Loc.T("Err.CallNameLength"));
         if (request.ExpectedTotal is { } shown && shown != sale.Total)
@@ -150,6 +154,9 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
                 CategoryName = l.Product.Category?.Name,
                 UnitPrice = l.Charged,
                 ListPrice = l.Charged != l.MenuPrice ? l.MenuPrice : null,
+                // A price typed over the happy hour's is the cashier's, not the happy hour's.
+                RegularPrice = l.Charged == l.MenuPrice ? l.RegularPrice : null,
+                PriceRuleName = l.Charged == l.MenuPrice ? l.RuleName : null,
                 UnitCost = l.Cost,
                 Quantity = l.Quantity,
                 Note = l.Note,
@@ -158,12 +165,14 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
                 LineTotal = r.Total,
                 Modifiers = l.Options.Select(o => new SaleLineModifier
                 {
-                    ModifierId = o.ModifierId, GroupName = o.GroupName, Name = o.Name, Price = o.Price, Cost = o.Cost,
+                    ModifierId = o.ModifierId, GroupName = o.GroupName, Name = o.Name, Price = o.Price, Cost = o.Cost, PartNumber = o.Part,
                 }).ToList(),
+                Parts = l.Parts.Select(p => p.CopyTo(new SaleLinePart())).ToList(),
             });
             // What an open order is paying for was already served: a count that has run out since can't stop the payment.
-            StockLedger.Apply(db, l.Product, -l.Quantity, StockMovementType.Sale, user.Id, sale.ReceiptNumber,
-                allowNegative: settings.AllowNegativeStock || order is not null);
+            foreach (var product in l.Contents)
+                StockLedger.Apply(db, product, -l.Quantity, StockMovementType.Sale, user.Id, sale.ReceiptNumber,
+                    allowNegative: settings.AllowNegativeStock || order is not null);
         }
 
         if (order is not null)
@@ -177,7 +186,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         }
         else if (features.KitchenTickets)
         {
-            Checkout.AddTickets(db, priced.Select(Checkout.TicketLine), () => new KitchenTicket
+            Checkout.AddTickets(db, priced.SelectMany(Checkout.TicketLines), () => new KitchenTicket
             {
                 Sale = sale, CreatedAt = sale.CreatedAt, OrderNumber = sale.OrderNumber, OrderType = sale.OrderType, CallName = sale.CallName,
             });
@@ -358,6 +367,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         var query = Filtered(db, from, to, text, online)
             .Include(s => s.User)
             .Include(s => s.Server)
+            .Include(s => s.AgeCheckedBy)
             .Include(s => s.Customer)
             .Include(s => s.Payments)
             .AsSplitQuery();
@@ -469,6 +479,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
 
         var sale = await db.Sales
             .Include(s => s.Lines).ThenInclude(l => l.Product)
+            .Include(s => s.Lines).ThenInclude(l => l.Parts).ThenInclude(p => p.Product)
             .Include(s => s.Payments)
             .Include(s => s.Customer)
             .Include(s => s.Shift)
@@ -485,7 +496,8 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
 
         foreach (var line in sale.Lines)
         {
-            StockLedger.Apply(db, line.Product!, line.Quantity, StockMovementType.Void, userId, sale.ReceiptNumber, "Sale voided");
+            foreach (var product in StockLedger.Contents(line))
+                StockLedger.Apply(db, product, line.Quantity, StockMovementType.Void, userId, sale.ReceiptNumber, "Sale voided");
             // Checked on save, so a return taken at another till meanwhile stops the void.
             db.Entry(line).Property(l => l.ReturnedQuantity).IsModified = true;
         }
@@ -527,6 +539,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
 
         var sale = await db.Sales
             .Include(s => s.Lines).ThenInclude(l => l.Product)
+            .Include(s => s.Lines).ThenInclude(l => l.Parts).ThenInclude(p => p.Product)
             .Include(s => s.Payments)
             .Include(s => s.Customer)
             .Include(s => s.Shift)
@@ -543,7 +556,8 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         if (sale.Status != SaleStatus.Voided)
         {
             foreach (var line in sale.Lines)
-                StockLedger.Apply(db, line.Product!, line.Quantity, StockMovementType.SaleDeleted, userId, sale.ReceiptNumber, "Sale deleted");
+            foreach (var product in StockLedger.Contents(line))
+                StockLedger.Apply(db, product, line.Quantity, StockMovementType.SaleDeleted, userId, sale.ReceiptNumber, "Sale deleted");
             if (sale.Customer is { } customer)
             {
                 customer.StoreCredit += sale.Payments.Where(p => p.Method == PaymentMethod.StoreCredit).Sum(p => p.Amount);

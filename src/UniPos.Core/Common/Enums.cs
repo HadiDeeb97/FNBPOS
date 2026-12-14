@@ -153,6 +153,30 @@ public enum OrderType
     Delivery = 2,
 }
 
+/// <summary>What a <see cref="Entities.TimeRule"/> does while it runs.</summary>
+public enum TimeRuleKind
+{
+    PercentOff = 0,
+    FixedPrice = 1,
+
+    /// <summary>Its items are only on the menu at these times (breakfast); the price stays the same.</summary>
+    OnlyThen = 2,
+}
+
+[Flags]
+public enum WeekDays
+{
+    None = 0,
+    Monday = 1,
+    Tuesday = 2,
+    Wednesday = 4,
+    Thursday = 8,
+    Friday = 16,
+    Saturday = 32,
+    Sunday = 64,
+    All = 127,
+}
+
 public enum OrderStatus
 {
     Open = 0,

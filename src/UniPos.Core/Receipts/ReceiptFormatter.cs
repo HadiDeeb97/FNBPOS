@@ -52,6 +52,8 @@ public static class ReceiptFormatter
             if (!string.IsNullOrWhiteSpace(item.Detail))
                 foreach (var l in Wrap(item.Detail, width - 2)) lines.Add("  " + l);
             lines.Add(Pair($"  {item.Quantity} x {M(item.UnitPrice)}", M(item.Total), width));
+            if (item.RegularPrice is { } regular)
+                foreach (var l in Wrap(Loc.Format(doc.Language, "Receipt.Deal", item.DealName, M(regular), M((regular - item.UnitPrice) * item.Quantity)), width - 2)) lines.Add("  " + l);
             if (item.Discount != 0) lines.Add(Pair("  " + R("Receipt.Discount"), M(-item.Discount), width));
         }
 

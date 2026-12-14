@@ -8,7 +8,7 @@
             <Button Content="{l:T Orders.Reload}" Style="{StaticResource GhostButton}" Command="{Binding RefreshCommand}" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="{l:T Common.Cancel}" Command="{Binding CancelCommand}" IsCancel="True" />
-                <Button Content="{l:T Orders.Open}" Style="{StaticResource PrimaryButton}" Command="{Binding OpenCommand}" IsDefault="True" Margin="0" MinWidth="90" />
+                <Button Content="{Binding OpenText}" Style="{StaticResource PrimaryButton}" Command="{Binding OpenCommand}" IsDefault="True" Margin="0" MinWidth="90" />
             </StackPanel>
         </DockPanel>
         <Grid>

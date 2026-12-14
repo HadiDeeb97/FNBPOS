@@ -25,7 +25,7 @@ public sealed partial class SalesViewModel
     /// <summary>The table of a new order, before it is first sent; null otherwise.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasTable), nameof(ShowOrderBanner), nameof(OrderTitle), nameof(OrderInfo), nameof(ShowGuests), nameof(ClearText), nameof(KeepOpenText), nameof(KeepOpenTip),
-        nameof(ShowTakeaway), nameof(ShowCallName), nameof(ShowOrderDetails), nameof(ShowOrderSource))]
+        nameof(ShowTakeaway), nameof(ShowCallName), nameof(ShowOrderDetails), nameof(ShowOrderSource), nameof(CanKeepOpen))]
     private partial DiningTable? NewTable { get; set; }
 
     [ObservableProperty]
@@ -35,10 +35,10 @@ public sealed partial class SalesViewModel
     /// <summary>The order on the register sits at a table (or will, once sent).</summary>
     public bool HasTable => NewTable is not null || ActiveOrder?.TableId is not null;
 
-    /// <summary>The bar above the cart: an open order, or a table just seated.</summary>
-    public bool ShowOrderBanner => HasOrder || NewTable is not null;
+    /// <summary>The bar above the cart: an open order, a table just seated, or a tab just started.</summary>
+    public bool ShowOrderBanner => HasOrder || NewTable is not null || IsNewTab;
 
-    public string OrderTitle => ActiveOrder?.Label ?? NewTable?.Name ?? "";
+    public string OrderTitle => ActiveOrder?.Label ?? NewTable?.Name ?? (IsNewTab ? CallName : null) ?? "";
 
     private int? Guests => HasOrder ? ActiveOrder!.Guests : NewGuests;
     public bool ShowGuests => HasTable;

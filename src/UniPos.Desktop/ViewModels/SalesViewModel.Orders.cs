@@ -27,14 +27,14 @@ public sealed partial class SalesViewModel
     [NotifyPropertyChangedFor(nameof(HasOrder), nameof(OrderInfo), nameof(KeepOpenText), nameof(KeepOpenTip), nameof(ShowOpenOrders),
         nameof(ShowOrderSource), nameof(IsBillPrinted), nameof(ClearText), nameof(HasTable), nameof(ShowOrderBanner), nameof(OrderTitle),
         nameof(ShowGuests), nameof(GuestsText), nameof(ServerText), nameof(HasHeld), nameof(FireText), nameof(ShowTakeaway), nameof(ShowCallName),
-        nameof(ShowOrderDetails))]
-    [NotifyCanExecuteChangedFor(nameof(PrintBillCommand), nameof(SplitBillCommand), nameof(CancelOrderCommand), nameof(ChangeServerCommand))]
+        nameof(ShowOrderDetails), nameof(ShowSeat), nameof(ShowUnseat), nameof(CanKeepOpen))]
+    [NotifyCanExecuteChangedFor(nameof(JoinOrderCommand), nameof(PrintBillCommand), nameof(SplitBillCommand), nameof(CancelOrderCommand), nameof(ChangeServerCommand))]
     public partial Order? ActiveOrder { get; private set; }
 
     public bool HasOrder => ActiveOrder is not null;
 
     /// <summary>"12 · Since 13:05 · Casey".</summary>
-    public string OrderInfo => ActiveOrder is not { } o ? (NewTable is null ? "" : Loc.T("Orders.TableInfo")) :
+    public string OrderInfo => ActiveOrder is not { } o ? (NewTable is not null ? Loc.T("Orders.TableInfo") : IsNewTab ? Loc.T("Orders.TabInfo") : "") :
         (o.OrderNumber is { } n ? Loc.T("Ticket.Order", n) + " · " : "")
         + Loc.T("Orders.OpenedInfo", o.OpenedAt.Date == DateTime.Today ? DateText.Time(o.OpenedAt) : DateText.DateTime(o.OpenedAt), o.OpenedBy?.FullName ?? "");
 
@@ -43,8 +43,8 @@ public sealed partial class SalesViewModel
     /// <summary>The keep open, open orders and bill buttons: where the feature is on, or while one is on the register.</summary>
     public bool ShowOpenOrders => Session.Features.OpenOrders || HasOrder;
 
-    public string KeepOpenText => Loc.T(ShowOrderBanner ? "Orders.ButtonSend" : "Orders.ButtonKeepOpen");
-    public string KeepOpenTip => Loc.T(ShowOrderBanner ? "Orders.SendTip" : "Orders.KeepOpenTip");
+    public string KeepOpenText => ShowOrderBanner ? Loc.T("Orders.ButtonSend") : StartsTab ? Loc.T("Orders.NewTab") : Loc.T("Orders.ButtonKeepOpen");
+    public string KeepOpenTip => ShowOrderBanner ? Loc.T("Orders.SendTip") : StartsTab ? Loc.T("Orders.NewTabTip") : Loc.T("Orders.KeepOpenTip");
     public string ClearText => Loc.T(ShowOrderBanner ? "Orders.Leave" : "Register.ClearSale");
 
     /// <summary>How many orders are open at every till (the number on the button).</summary>
@@ -87,10 +87,12 @@ public sealed partial class SalesViewModel
     {
         var edits = keepEdits ? Items.Where(i => i.IsEdited).ToDictionary(i => i.OrderLineId!.Value) : [];
         var unsent = keepUnsent ? Items.Where(i => !i.IsSent).ToList() : [];
+        var ageChecked = keepUnsent && _ageChecked;
         if (!keepEdits) ResetSale();
         else Items.Clear();
 
         ActiveOrder = order;
+        _ageChecked = ageChecked;
         foreach (var line in order.Lines)
         {
             var item = new CartItemViewModel(line) { ShowCost = Session.Can(Permission.OverrideDiscountLimit) };
@@ -135,7 +137,9 @@ public sealed partial class SalesViewModel
         else
         {
             var unsent = Items.Where(i => !i.IsSent).ToList();
+            var ageChecked = _ageChecked;
             ResetSale();
+            _ageChecked = ageChecked;
             foreach (var item in unsent) Items.Add(item);
         }
         await RefreshOpenOrdersAsync();
@@ -157,11 +161,20 @@ public sealed partial class SalesViewModel
 
     // ---- Keep open / send -----------------------------------------------------------------------
 
-    /// <summary>Opens an order with what is on the register, or sends what was added to the one open here. Ctrl+S.</summary>
+    /// <summary>
+    /// Opens an order with what is on the register, or sends what was added to the one open here; with nothing on the
+    /// register, starts a tab. Ctrl+S.
+    /// </summary>
     [RelayCommand]
     private async Task KeepOpenAsync()
     {
-        if (IsBusy || !HasItems || !ShowOpenOrders) return;
+        if (IsBusy || !ShowOpenOrders) return;
+        if (StartsTab)
+        {
+            if (Session.Features.OpenOrders) await StartTabAsync();
+            return;
+        }
+        if (!HasItems) return;
         if (IsOnline)
         {
             Dialogs.Warning(Loc.T("Err.OnlineNotKeptOpen"));
@@ -194,36 +207,49 @@ public sealed partial class SalesViewModel
         label ??= Dialogs.Prompt(Loc.T("Orders.ButtonKeepOpen"), Loc.T("Orders.NamePrompt"), Customer?.FullName)?.Trim();
         if (string.IsNullOrEmpty(label)) return null;
 
+        if (!EnsureAgeForCart()) return null;
+
         OrderResult? saved = null;
-        if (!await RunOnOrderAsync(async () => saved = await _orders.SaveAsync(new OrderRound
+        var mustAskAge = false;
+        if (!await RunOnOrderAsync(async () =>
             {
-                UserId = Session.User.Id,
-                TillId = Session.TillId,
-                OrderId = ActiveOrder?.Id,
-                Version = ActiveOrder?.Version ?? 0,
-                Label = label,
-                TableId = NewTable?.Id,
-                Guests = NewGuests,
-                OrderType = RegisterOrderType,
-                CustomerId = Customer?.Id,
-                Notes = OrderNotes,
-                CartDiscountType = CartDiscountType,
-                CartDiscountValue = CartDiscountValue,
-                NewLines = Items.Where(i => !i.IsSent).Select(ToCheckoutLine).ToList(),
-                Edits = Items.Where(i => i.IsEdited)
-                    .Select(i => new OrderLineEdit(i.OrderLineId!.Value, i.DiscountType, i.DiscountValue, i.PriceChanged ? i.UnitPrice : null)).ToList(),
-                ApprovedByUserId = _approvedByUserId,
-                RemoveServiceCharge = IsServiceChargeRemoved,
-                ServiceChargeApprovedByUserId = _serviceChargeRemovedBy,
-            })) || saved is null)
-            return null;
+                try { saved = await _orders.SaveAsync(Round()); }
+                catch (AgeCheckNeededException) { mustAskAge = true; } // marked for adults since this till read the menu
+            })) return null;
+        if (mustAskAge && (!AskAge() || !await RunOnOrderAsync(async () => saved = await _orders.SaveAsync(Round())))) return null;
+        if (saved is null) return null;
 
         await PrintTicketsAsync(saved.TicketIds);
         return saved.Order;
+
+        OrderRound Round() => new()
+        {
+            UserId = Session.User.Id,
+            TillId = Session.TillId,
+            OrderId = ActiveOrder?.Id,
+            Version = ActiveOrder?.Version ?? 0,
+            Label = label,
+            TableId = NewTable?.Id,
+            Guests = NewGuests,
+            OrderType = RegisterOrderType,
+            CustomerId = Customer?.Id,
+            Notes = OrderNotes,
+            CartDiscountType = CartDiscountType,
+            CartDiscountValue = CartDiscountValue,
+            NewLines = Items.Where(i => !i.IsSent).Select(ToCheckoutLine).ToList(),
+            Edits = Items.Where(i => i.IsEdited)
+                .Select(i => new OrderLineEdit(i.OrderLineId!.Value, i.DiscountType, i.DiscountValue, i.PriceChanged ? i.UnitPrice : null)).ToList(),
+            ApprovedByUserId = _approvedByUserId,
+            RemoveServiceCharge = IsServiceChargeRemoved,
+            ServiceChargeApprovedByUserId = _serviceChargeRemovedBy,
+            PricedAt = _pricedAt,
+            AgeChecked = _ageChecked,
+        };
     }
 
     private static CheckoutLine ToCheckoutLine(CartItemViewModel i) =>
-        new(i.ProductId, i.Quantity, i.DiscountType, i.DiscountValue, i.PriceChanged ? i.UnitPrice : null, i.OptionIds, i.Note, i.Course, i.WillHold);
+        new(i.ProductId, i.Quantity, i.DiscountType, i.DiscountValue, i.PriceChanged ? i.UnitPrice : null, i.OptionIds, i.Note, i.Course, i.WillHold,
+            i.IsCombo ? i.ComboPicks : null);
 
     /// <summary>Prints the tickets of an open order (also for the floor plan); ones that don't print wait on the Kitchen page.</summary>
     internal Task PrintTicketsAsync(IReadOnlyList<int> ticketIds) =>

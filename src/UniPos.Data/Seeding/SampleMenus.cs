@@ -19,7 +19,41 @@ internal static class SampleMenus
 
     private sealed record Group(string Name, int Min, int Max, (string Name, decimal Price)[] Options);
 
+    /// <param name="Parts">What is picked: the part's name, and its items with what they add to the price.</param>
+    private sealed record Combo(string Name, string Category, decimal Price, (string Part, (string Item, decimal Extra)[] Choices)[] Parts);
+
     private const string Kitchen = "Kitchen", Bar = "Bar";
+
+    /// <summary>Combos of the menus that start with that feature on.</summary>
+    private static readonly Dictionary<Venue, Combo[]> Combos = new()
+    {
+        [Venue.CounterService] =
+        [
+            new("Crepe & drink", "Combos", 7.50m,
+            [
+                ("Crepe", [("Chicken & cheese crepe", 0m), ("Turkey & cheese crepe", 0m), ("Halloumi crepe", 0m)]),
+                ("Drink", [("Soft drink can", 0m), ("Water 500 ml", 0m), ("Lemonade", 1.50m)]),
+            ]),
+        ],
+        [Venue.FoodTruck] =
+        [
+            new("Burger meal", "Combos", 10.00m,
+            [
+                ("Burger", [("Classic burger", 0m), ("Chicken burger", 0m)]),
+                ("Side", [("Fries", 0m)]),
+                ("Drink", [("Soft drink can", 0m), ("Water 500 ml", 0m)]),
+            ]),
+            new("Wrap meal", "Combos", 7.50m,
+            [
+                ("Wrap", [("Falafel wrap", 0m), ("Shawarma wrap", 1.00m)]),
+                ("Side", [("Fries", 0m)]),
+                ("Drink", [("Soft drink can", 0m), ("Water 500 ml", 0m)]),
+            ]),
+        ],
+    };
+
+    /// <summary>Categories only for adults, wherever the age check is on.</summary>
+    private static readonly string[] ForAdults = ["Beer", "Cocktails", "Spirits"];
 
     // Shared groups, used by several menus.
     private static readonly Group Size = new("Size", 1, 1, [("Small", 0m), ("Medium", 0.50m), ("Large", 1.00m)]);
@@ -123,13 +157,12 @@ internal static class SampleMenus
         [Venue.FoodTruck] = (
         [
             Remove, Extras,
-            new("Make it a meal", 0, 1, [("Meal (fries + drink)", 3.00m)]),
         ],
         [
-            new("Classic burger", "Burgers", 7.00m, 2.40m, Kitchen, ["Make it a meal", "Extras", "Remove"]),
-            new("Chicken burger", "Burgers", 6.50m, 2.10m, Kitchen, ["Make it a meal", "Extras", "Remove"]),
-            new("Falafel wrap", "Wraps", 4.00m, 1.00m, Kitchen, ["Make it a meal", "Remove"]),
-            new("Shawarma wrap", "Wraps", 5.00m, 1.60m, Kitchen, ["Make it a meal", "Remove"]),
+            new("Classic burger", "Burgers", 7.00m, 2.40m, Kitchen, ["Extras", "Remove"]),
+            new("Chicken burger", "Burgers", 6.50m, 2.10m, Kitchen, ["Extras", "Remove"]),
+            new("Falafel wrap", "Wraps", 4.00m, 1.00m, Kitchen, ["Remove"]),
+            new("Shawarma wrap", "Wraps", 5.00m, 1.60m, Kitchen, ["Remove"]),
             new("Fries", "Sides", 3.00m, 0.60m, Kitchen, []),
             new("Soft drink can", "Drinks", 1.25m, 0.55m, null, [], Stock: 48, Barcode: "5449000000996"),
             new("Water 500 ml", "Drinks", 0.75m, 0.25m, null, [], Stock: 48, Barcode: "5281006400016"),
@@ -164,7 +197,10 @@ internal static class SampleMenus
     {
         var (groups, items) = Menus.TryGetValue(venue, out var menu) ? menu : Menus[Venue.CounterService];
 
-        var categories = items.Select(i => i.Category).Distinct().ToDictionary(n => n, n => new Category { Name = n, Course = Courses.GetValueOrDefault(n) });
+        var combos = Combos.GetValueOrDefault(venue) ?? [];
+
+        var categories = items.Select(i => i.Category).Concat(combos.Select(c => c.Category)).Distinct()
+            .ToDictionary(n => n, n => new Category { Name = n, Course = Courses.GetValueOrDefault(n), AgeRestricted = ForAdults.Contains(n) });
         db.Categories.AddRange(categories.Values);
 
         var stationNames = items.Select(i => i.Station).OfType<string>().Distinct().ToList();
@@ -179,6 +215,7 @@ internal static class SampleMenus
         db.ModifierGroups.AddRange(modifierGroups.Values);
 
         var code = ProductService.FirstCode;
+        var products = new Dictionary<string, Product>();
         foreach (var i in items)
         {
             var product = new Product
@@ -195,7 +232,31 @@ internal static class SampleMenus
                 ModifierGroups = i.Groups.Select((g, order) => new ProductModifierGroup { ModifierGroup = modifierGroups[g], SortOrder = order }).ToList(),
             };
             db.Products.Add(product);
+            products.Add(i.Name, product);
             if (i.Stock is { } stock) StockLedger.Apply(db, product, stock, StockMovementType.InitialStock, null, notes: "Sample menu opening stock");
+        }
+
+        foreach (var c in combos)
+        {
+            db.Products.Add(new Product
+            {
+                Name = c.Name, Category = categories[c.Category], Price = c.Price, Sku = (code++).ToString(), IsCombo = true, ReorderLevel = 0,
+                ComboParts = c.Parts.Select((p, at) => new ComboPart
+                {
+                    Name = p.Part, SortOrder = at,
+                    Choices = p.Choices.Select((x, i) => new ComboChoice { Product = products[x.Item], ExtraPrice = x.Extra, SortOrder = i }).ToList(),
+                }).ToList(),
+            });
+        }
+
+        // An example to switch on once the hours and prices are right: nothing is cheaper until then.
+        if (venue == Venue.Bar)
+        {
+            db.TimeRules.Add(new TimeRule
+            {
+                Name = "Happy hour", Kind = TimeRuleKind.PercentOff, Value = 20m, StartMinute = 17 * 60, EndMinute = 19 * 60, IsActive = false,
+                Targets = [new TimeRuleTarget { Category = categories["Beer"] }, new TimeRuleTarget { Category = categories["Cocktails"] }],
+            });
         }
     }
 }

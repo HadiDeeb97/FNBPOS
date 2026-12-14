@@ -53,4 +53,11 @@ public static class PriceRules
     /// <summary>True when the line, after its discounts and without tax, brings in less than it cost.</summary>
     public static bool IsBelowCost(CartLineResult line, int quantity, decimal unitCost) =>
         line.Total - line.Tax < Money.Round(unitCost * quantity);
+
+    /// <summary>
+    /// The manager already agreed to this price by setting up the happy hour or combo it comes from: nobody is asked, even
+    /// below cost, as long as the cashier took nothing more off it.
+    /// </summary>
+    public static bool IsSetPrice(bool isDeal, decimal menuPrice, decimal charged, CartLineResult line) =>
+        isDeal && charged >= menuPrice && line.Discount == 0;
 }

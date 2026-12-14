@@ -1,5 +1,6 @@
 using UniPos.Core;
 using UniPos.Core.Entities;
+using UniPos.Core.Pricing;
 using UniPos.Core.Security;
 using Microsoft.EntityFrameworkCore;
 using UniPos.Core.Localization;
@@ -89,6 +90,9 @@ public sealed record ShiftSummary
 
     /// <summary>Orders still open and unpaid, at any till: now, or when the shift was closed.</summary>
     public int OpenOrders { get; init; }
+
+    /// <summary>Which ones, oldest first, with what each comes to; while the shift is open and on the report printed as it closes.</summary>
+    public IReadOnlyList<NamedAmount> OpenOrderList { get; init; } = [];
 
     /// <summary>Whether pounds went through this drawer (or LBP is switched on), so LBP lines are worth showing.</summary>
     public bool ShowLbp { get; init; }
@@ -301,7 +305,7 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
             throw new BusinessRuleException(Loc.T("Err.ShiftChanged")); // closed or taken over at the same moment elsewhere
         }
 
-        return await BuildSummaryAsync(db, shiftId, ct);
+        return await BuildSummaryAsync(db, shiftId, ct) with { OpenOrderList = summary.OpenOrderList }; // for the Z report printed now
     }
 
     public async Task<List<Shift>> GetShiftsAsync(DateTime from, DateTime to, int? userId = null, CancellationToken ct = default)
@@ -370,7 +374,8 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
         var cardTips = completed.Sum(s => s.TipTotal);
         var tipsPaidOut = shift.CashMovements.Where(m => m.IsTipPayout).Sum(m => m.Amount);
         var tipsToPayOut = isOpen ? Math.Max(0, Math.Min(expected, cardTips - tipsPaidOut)) : 0;
-        var openOrders = shift.OpenOrdersAtClose ?? (isOpen ? await db.Orders.CountAsync(o => o.Status == OrderStatus.Open, ct) : 0);
+        var openList = isOpen ? await OpenOrdersAsync(db, shift.TillId, ct) : [];
+        var openOrders = shift.OpenOrdersAtClose ?? openList.Count;
 
         var lbpEnabled = await db.Settings.AsNoTracking().Select(s => s.LbpEnabled).FirstOrDefaultAsync(ct);
         var showLbp = lbpEnabled || shift.OpeningFloatLbp != 0 || cashSalesLbp != 0 || refundsLbp != 0 || deliveryCashLbp != 0
@@ -409,6 +414,7 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
             TipsToPayOut = tipsToPayOut,
             ServiceCharges = completed.Sum(s => s.ServiceCharge),
             OpenOrders = openOrders,
+            OpenOrderList = openList,
             PayOuts = payOuts,
             ExpectedCash = shift.Status == ShiftStatus.Closed ? shift.ExpectedCash : expected,
             CountedCash = shift.CountedCash,
@@ -425,6 +431,16 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
             CountedCashLbp = shift.CountedCashLbp,
             ShowLbp = showLbp,
         };
+    }
+
+    private static async Task<List<NamedAmount>> OpenOrdersAsync(PosDbContext db, string? tillId, CancellationToken ct)
+    {
+        var orders = await db.Orders.AsNoTracking().Include(o => o.Lines).Where(o => o.Status == OrderStatus.Open)
+            .OrderBy(o => o.OpenedAt).ThenBy(o => o.Id).ToListAsync(ct);
+        if (orders.Count == 0) return [];
+        var settings = await db.Settings.AsNoTracking().OrderBy(s => s.Id).FirstOrDefaultAsync(ct) ?? new StoreSettings();
+        var features = await FeatureService.ReadAsync(db, tillId, ct);
+        return orders.Select(o => new NamedAmount(o.Label, o.ItemCount, OrderPricing.Totals(o, settings, features).Total)).ToList();
     }
 
     private static decimal RoundLbp(decimal amount) => Math.Round(amount, 0, MidpointRounding.AwayFromZero);

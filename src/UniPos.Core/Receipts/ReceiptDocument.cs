@@ -6,7 +6,12 @@ public sealed record ReceiptLine(
     int Quantity,
     decimal UnitPrice,
     decimal Discount,
-    decimal Total);
+    decimal Total)
+{
+    /// <summary>What made it cheaper ("Happy hour") and its normal price, when something did.</summary>
+    public string? DealName { get; init; }
+    public decimal? RegularPrice { get; init; }
+}
 
 /// <param name="AmountText">Printed instead of <paramref name="Amount"/> when set (e.g. an amount in Lebanese pounds).</param>
 public sealed record ReceiptPayment(string Label, decimal Amount, string? AmountText = null);

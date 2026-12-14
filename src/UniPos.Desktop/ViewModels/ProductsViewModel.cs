@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using UniPos.Core.Entities;
 using UniPos.Core.Menu;
+using UniPos.Core.Pricing;
 using UniPos.Core.Security;
 using UniPos.Data.Services;
 using UniPos.Desktop.Infrastructure;
@@ -11,16 +12,25 @@ using UniPos.Core.Localization;
 
 namespace UniPos.Desktop.ViewModels;
 
-public sealed record ProductRow(Product Product)
+/// <param name="Pricing">The register's prices at this moment; null on the menu page, which shows the normal price.</param>
+public sealed record ProductRow(Product Product, MenuPricing? Pricing = null)
 {
-    public string PriceText => Converters.CurrencyFormat.Format(Product.Price);
+    private readonly MenuPrice _menu = Pricing?.Price(Product) ?? new MenuPrice(Product.Price);
+
+    public string PriceText => Converters.CurrencyFormat.Format(_menu.Price);
+
+    /// <summary>The normal price while a happy hour makes it cheaper, shown crossed out; null otherwise.</summary>
+    public string? RegularText => _menu.RegularPrice is { } regular ? Converters.CurrencyFormat.Format(regular) : null;
+
+    /// <summary>When it is served, while it isn't ("Breakfast: 07:00 – 11:00"); null when it can be ordered now.</summary>
+    public string? NotServed { get; } = Pricing?.NotServed(Product);
 
     /// <summary>Stock of a counted item; null for items made to order (nothing to count).</summary>
     public int? Stock => Product.TrackStock ? Product.StockQuantity : null;
     public bool HasLowStock => Product.IsLowStock;
 
     /// <summary>The questions asked when it is ordered: "Size, Milk, Sugar".</summary>
-    public string OptionsText => string.Join(", ", ModifierRules.ActiveGroups(Product).Select(g => g.Name));
+    public string OptionsText => string.Join(", ", Product.IsCombo ? ComboRules.Parts(Product).Select(p => p.Name) : ModifierRules.ActiveGroups(Product).Select(g => g.Name));
 }
 
 /// <summary>A page filtered by category (Products, Inventory).</summary>

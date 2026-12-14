@@ -355,6 +355,7 @@ public partial class App : Application
         services.AddTransient<SuppliersViewModel>();
         services.AddTransient<CategoriesViewModel>();
         services.AddTransient<ModifierGroupsViewModel>();
+        services.AddTransient<TimeRulesViewModel>();
         services.AddTransient<ShiftViewModel>();
         services.AddTransient<ReportsViewModel>();
         services.AddTransient<UsersViewModel>();

@@ -52,6 +52,10 @@ public class Order : Entity
     /// <summary>The manager who took the service charge off this order; null when it applies as usual.</summary>
     public int? ServiceChargeRemovedByUserId { get; set; }
 
+    /// <summary>Who confirmed the customers are old enough for what they ordered, and when; null when nobody had to.</summary>
+    public int? AgeCheckedByUserId { get; set; }
+    public DateTime? AgeCheckedAt { get; set; }
+
     /// <summary>When the bill was last printed; null again once the order changes.</summary>
     public DateTime? BillPrintedAt { get; set; }
 
@@ -102,6 +106,13 @@ public class OrderLine : Entity
     public decimal UnitCost { get; set; }
     public int Quantity { get; set; }
 
+    /// <summary>
+    /// The normal price, and what made it cheaper ("Happy hour"), when it was sent during a happy hour; <see cref="MenuPrice"/>
+    /// is then the happy hour's price. Null otherwise.
+    /// </summary>
+    public decimal? RegularPrice { get; set; }
+    public string? PriceRuleName { get; set; }
+
     public DiscountType DiscountType { get; set; }
     public decimal DiscountValue { get; set; }
 
@@ -119,6 +130,9 @@ public class OrderLine : Entity
     public int Round { get; set; } = 1;
 
     public List<OrderLineModifier> Modifiers { get; set; } = [];
+
+    /// <summary>What was picked in a combo; empty for any other item.</summary>
+    public List<OrderLinePart> Parts { get; set; } = [];
 }
 
 /// <summary>An option picked on an open order's item, copied to the sale when it is paid.</summary>
@@ -133,6 +147,9 @@ public class OrderLineModifier : Entity
     public string Name { get; set; } = "";
     public decimal Price { get; set; }
     public decimal Cost { get; set; }
+
+    /// <summary>The part of the combo it was picked for (<see cref="LinePart.Number"/>); null for an option of the item itself.</summary>
+    public int? PartNumber { get; set; }
 }
 
 /// <summary>Items taken off an open order after they were sent: what, why, who did it and which manager approved it.</summary>
