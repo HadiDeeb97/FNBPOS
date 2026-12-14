@@ -223,7 +223,7 @@ public class UserService(IDbContextFactory<PosDbContext> factory)
             throw new BusinessRuleException(Loc.T("Err.NeedAdmin"));
 
         // Stock movements would silently lose who made them (their link is set to null), so they count as history too.
-        if (await db.StockMovements.AnyAsync(m => m.UserId == user.Id, ct))
+        if (await db.StockMovements.AnyAsync(m => m.UserId == user.Id, ct) || await db.IngredientMovements.AnyAsync(m => m.UserId == user.Id, ct))
             throw new BusinessRuleException(Loc.T("Err.UserHasHistory", user.Username));
 
         db.Users.Remove(user);

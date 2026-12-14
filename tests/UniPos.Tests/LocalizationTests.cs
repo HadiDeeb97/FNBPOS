@@ -82,7 +82,7 @@ public partial class LocalizationTests
             typeof(SaleStatus), typeof(StockMovementType), typeof(PurchaseOrderStatus), typeof(CashMovementType),
             typeof(DiscountType), typeof(BackupKind), typeof(ShiftStatus), typeof(CashCurrency), typeof(ChangeCurrency), typeof(SalesChannel), typeof(SettlementMethod),
             typeof(UniPos.Core.Features.Feature), typeof(UniPos.Core.Features.Venue), typeof(OrderType),
-            typeof(Course), typeof(UniPos.Core.TableShape), typeof(TimeRuleKind),
+            typeof(Course), typeof(UniPos.Core.TableShape), typeof(TimeRuleKind), typeof(IngredientUnit), typeof(WasteReason),
         ];
         var en = Loc.Table(Loc.English);
         var missing = enums

@@ -40,10 +40,10 @@
   "Purchasing.Received": "المستلم",
   "Purchasing.ReceivedFormat": "استُلم: {0}",
   "Purchasing.SaveOrder": "حفظ الطلب",
-  "Purchasing.SearchHint": "صنف، رمز، باركود… (الأصناف المعدودة فقط)",
+  "Purchasing.SearchHint": "مكوّن، أو صنف معدود، رمز، باركود…",
   "Purchasing.SelectHint": "اختر طلباً لعرض أصنافه.",
   "Purchasing.SupplierRequired": "المورّد *",
   "Purchasing.UnitCost": "كلفة القطعة",
   "Purchasing.UnitsFormat": "{0} قطعة",
-  "Purchasing.UpdateCosts": "تحديث كلفة الأصناف من هذا الطلب"
+  "Purchasing.UpdateCosts": "تحديث الكلفة من هذا الطلب"
 }

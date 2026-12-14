@@ -530,7 +530,7 @@ public class ShopSimulationTests(ITestOutputHelper output)
             var saved = (await _db.PurchaseOrders.GetAsync(order.Id))!;
             var received = saved.Lines.ToDictionary(l => l.Id, _ => 4 + _rng.Next(7));
             await _db.PurchaseOrders.ReceiveAsync(order.Id, received, _db.Manager.Id);
-            foreach (var l in saved.Lines) _stock[l.ProductId] += received[l.Id];
+            foreach (var l in saved.Lines) _stock[l.ProductId!.Value] += received[l.Id];
             Count("stock received");
         }
 

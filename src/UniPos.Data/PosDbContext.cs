@@ -18,6 +18,10 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
     public DbSet<ComboChoice> ComboChoices => Set<ComboChoice>();
     public DbSet<TimeRule> TimeRules => Set<TimeRule>();
     public DbSet<TimeRuleTarget> TimeRuleTargets => Set<TimeRuleTarget>();
+    public DbSet<Ingredient> Ingredients => Set<Ingredient>();
+    public DbSet<RecipeLine> RecipeLines => Set<RecipeLine>();
+    public DbSet<IngredientMovement> IngredientMovements => Set<IngredientMovement>();
+    public DbSet<WasteEntry> WasteEntries => Set<WasteEntry>();
     public DbSet<Station> Stations => Set<Station>();
     public DbSet<KitchenTicket> KitchenTickets => Set<KitchenTicket>();
     public DbSet<KitchenTicketLine> KitchenTicketLines => Set<KitchenTicketLine>();
@@ -148,6 +152,64 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
         });
 
         b.Entity<Modifier>(e => e.Property(x => x.Name).HasMaxLength(100).IsRequired());
+
+        // Quantities go to a thousandth of a gram, millilitre or piece; a pack's price finer than a cent, as it may be worked
+        // out from a pack of another size.
+        b.Entity<Ingredient>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(Services.IngredientService.MaxNameLength).UseCollation(CaseInsensitive).IsRequired();
+            e.HasIndex(x => x.Name).IsUnique();
+            e.Property(x => x.PackName).HasMaxLength(40);
+            e.Property(x => x.PackSize).HasPrecision(18, 3);
+            e.Property(x => x.PackCost).HasPrecision(18, 4);
+            e.Property(x => x.Stock).HasPrecision(18, 3);
+            e.Property(x => x.ReorderLevel).HasPrecision(18, 3);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasOne(x => x.Supplier).WithMany().HasForeignKey(x => x.SupplierId).OnDelete(DeleteBehavior.SetNull);
+            e.Ignore(x => x.UnitCost);
+            e.Ignore(x => x.IsLow);
+            e.Ignore(x => x.StockValue);
+        });
+
+        b.Entity<RecipeLine>(e =>
+        {
+            e.Property(x => x.Quantity).HasPrecision(18, 3);
+            e.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Modifier).WithMany().HasForeignKey(x => x.ModifierId).OnDelete(DeleteBehavior.Cascade);
+            // An ingredient can't be deleted while a recipe uses it (IngredientService).
+            e.HasOne(x => x.Ingredient).WithMany().HasForeignKey(x => x.IngredientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.ProductId, x.IngredientId }).IsUnique().HasFilter("[ProductId] IS NOT NULL");
+            e.HasIndex(x => new { x.ModifierId, x.IngredientId }).IsUnique().HasFilter("[ModifierId] IS NOT NULL");
+        });
+
+        b.Entity<IngredientMovement>(e =>
+        {
+            e.Property(x => x.QuantityChange).HasPrecision(18, 3);
+            e.Property(x => x.QuantityAfter).HasPrecision(18, 3);
+            e.Property(x => x.Reference).HasMaxLength(32);
+            e.Property(x => x.Notes).HasMaxLength(500);
+            e.HasIndex(x => new { x.IngredientId, x.CreatedAt });
+            // What a receipt or a waste entry took, to put it back.
+            e.HasIndex(x => x.Reference);
+            e.HasOne(x => x.Ingredient).WithMany().HasForeignKey(x => x.IngredientId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<WasteEntry>(e =>
+        {
+            e.Property(x => x.Number).HasMaxLength(32).IsRequired();
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => x.At);
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Quantity).HasPrecision(18, 3);
+            e.Property(x => x.Notes).HasMaxLength(Services.WasteService.MaxNotesLength);
+            // Taken back at two tills at once: the stock is put back only once.
+            e.Property(x => x.UndoneAt).IsConcurrencyToken();
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UndoneByUserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Ingredient).WithMany().HasForeignKey(x => x.IngredientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         b.Entity<Station>(e =>
         {
@@ -390,7 +452,11 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
         b.Entity<PurchaseOrderLine>(e =>
         {
             e.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Ingredient).WithMany().HasForeignKey(x => x.IngredientId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.PackSize).HasPrecision(18, 3);
             e.Property(x => x.QuantityReceived).IsConcurrencyToken();
+            e.Ignore(x => x.ItemName);
+            e.Ignore(x => x.ItemDetail);
             e.Ignore(x => x.LineTotal);
             e.Ignore(x => x.QuantityOutstanding);
         });
@@ -545,6 +611,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
                 case Product p: p.Version++; break;
                 case Customer c: c.Version++; break;
                 case Order o: o.Version++; break;
+                case Ingredient i: i.Version++; break;
             }
         }
     }

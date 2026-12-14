@@ -40,10 +40,10 @@
   "Purchasing.Received": "Received",
   "Purchasing.ReceivedFormat": "Received: {0}",
   "Purchasing.SaveOrder": "Save order",
-  "Purchasing.SearchHint": "Item, code, barcode… (counted items only)",
+  "Purchasing.SearchHint": "Ingredient, or counted item, code, barcode…",
   "Purchasing.SelectHint": "Select an order to see its lines.",
   "Purchasing.SupplierRequired": "Supplier *",
   "Purchasing.UnitCost": "Unit cost",
   "Purchasing.UnitsFormat": "{0} units",
-  "Purchasing.UpdateCosts": "Update item costs from this order"
+  "Purchasing.UpdateCosts": "Update costs from this order"
 }

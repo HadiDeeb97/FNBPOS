@@ -18,6 +18,10 @@ public sealed partial class OptionRow : ObservableObject
     [ObservableProperty] public partial decimal Cost { get; set; }
     [ObservableProperty] public partial bool SoldOut { get; set; }
 
+    /// <summary>It has a recipe: its cost is worked out from the ingredients, not typed.</summary>
+    public bool CostFromRecipe { get; init; }
+    public string? CostTip => CostFromRecipe ? Loc.T("Recipes.CostFromRecipe") : null;
+
     public Modifier ToEntity() => new() { Id = Id, Name = Name ?? "", Price = Price, Cost = Cost, SoldOut = SoldOut };
 }
 
@@ -34,7 +38,7 @@ public sealed record GroupRow(ModifierGroup Group, int ItemCount)
 /// Modifier groups ("Size", "Fillings", "Remove") with their options and prices, shared by the menu items that ask
 /// them. Which items ask a group is chosen in the item's editor.
 /// </summary>
-public sealed partial class ModifierGroupsViewModel(IDialogService dialogs, ModifierService modifiers, Session session)
+public sealed partial class ModifierGroupsViewModel(IDialogService dialogs, ModifierService modifiers, RecipeService recipes, Session session)
     : ViewModelBase(dialogs), IPageViewModel
 {
     public string Title => Loc.T("Nav.Modifiers");
@@ -60,6 +64,7 @@ public sealed partial class ModifierGroupsViewModel(IDialogService dialogs, Modi
 
     // The form on the right.
     private int _editingId;
+    private HashSet<RecipeTarget> _costed = [];
     [ObservableProperty] public partial string Name { get; set; } = "";
     [ObservableProperty] public partial int MinChoices { get; set; }
     [ObservableProperty] public partial int MaxChoices { get; set; } = 1;
@@ -87,7 +92,7 @@ public sealed partial class ModifierGroupsViewModel(IDialogService dialogs, Modi
         IsActive = group?.IsActive ?? true;
         Options.Clear();
         foreach (var o in group?.Options ?? [])
-            Options.Add(new OptionRow { Id = o.Id, Name = o.Name, Price = o.Price, Cost = o.Cost, SoldOut = o.SoldOut });
+            Options.Add(new OptionRow { Id = o.Id, Name = o.Name, Price = o.Price, Cost = o.Cost, SoldOut = o.SoldOut, CostFromRecipe = _costed.Contains(new RecipeTarget(o.Id, true)) });
         if (group is null) Options.Add(new OptionRow());
         OnPropertyChanged(nameof(IsNew));
     }
@@ -98,6 +103,7 @@ public sealed partial class ModifierGroupsViewModel(IDialogService dialogs, Modi
         {
             var groups = await modifiers.GetGroupsAsync(includeInactive: true);
             var counts = await modifiers.CountItemsAsync();
+            _costed = await recipes.GetCostedAsync();
             Groups = groups.Select(g => new GroupRow(g, counts.GetValueOrDefault(g.Id))).ToList();
             SelectedGroup = Groups.FirstOrDefault(g => g.Group.Id == (selectId ?? _editingId)) ?? Groups.FirstOrDefault();
             if (SelectedGroup is null) Edit(null);

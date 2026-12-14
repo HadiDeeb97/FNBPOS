@@ -106,6 +106,8 @@ public class FeatureService(IDbContextFactory<PosDbContext> factory, DeliverySer
             if (await WhyNeededAsync(db, feature, ct) is { } reason)
                 throw new BusinessRuleException(Loc.T("Err.FeatureStillNeeded", Loc.EnumText(feature), reason));
 
+        // Costs may have been typed, and prices changed, while the recipes were off.
+        if (after.Recipes && !before.Recipes) await RecipeCosts.RefreshAllAsync(db, ct);
         await db.SaveChangesAsync(ct);
     }
 

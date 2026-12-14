@@ -351,6 +351,9 @@ public partial class App : Application
         services.AddTransient<CustomersViewModel>();
         services.AddTransient<ProductsViewModel>();
         services.AddTransient<InventoryViewModel>();
+        services.AddTransient<IngredientsViewModel>();
+        services.AddTransient<RecipesViewModel>();
+        services.AddTransient<WasteViewModel>();
         services.AddTransient<PurchaseOrdersViewModel>();
         services.AddTransient<SuppliersViewModel>();
         services.AddTransient<CategoriesViewModel>();

@@ -39,6 +39,9 @@ public sealed class TestDatabase : IAsyncDisposable
     public OrderService Orders { get; }
     public FloorPlanService Floor { get; }
     public TimeRuleService TimeRules { get; }
+    public IngredientService Ingredients { get; }
+    public RecipeService Recipes { get; }
+    public WasteService Waste { get; }
 
     public User Admin { get; private set; } = null!;
     public User Cashier { get; private set; } = null!;
@@ -69,6 +72,9 @@ public sealed class TestDatabase : IAsyncDisposable
         Orders = new OrderService(Factory);
         Floor = new FloorPlanService(Factory);
         TimeRules = new TimeRuleService(Factory);
+        Ingredients = new IngredientService(Factory);
+        Recipes = new RecipeService(Factory);
+        Waste = new WasteService(Factory);
     }
 
     public static async Task<TestDatabase> CreateAsync(Action<StoreSettings>? configure = null)

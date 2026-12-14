@@ -48,6 +48,9 @@ public enum Feature
 
     /// <summary>The till asks the customer's age before selling alcohol or tobacco.</summary>
     AgeCheck,
+
+    /// <summary>Ingredients in stock, used up by the recipes of what is sold, with a waste log.</summary>
+    Recipes,
 }
 
 /// <summary>The kind of place the POS runs in; it decides which features are on until an admin changes them.</summary>
@@ -100,9 +103,11 @@ public static class Presets
         (Venue.CounterService or Venue.FoodTruck, Feature.OpenOrders or Feature.ServiceCharge or Feature.Tips) => false,
         // Tables and courses are for being served; a café or a bar with table service switches tables on.
         (Venue.CounterService or Venue.Cafe or Venue.Bar or Venue.FoodTruck, Feature.Tables or Feature.Courses) => false,
-        // These do nothing until somebody sets them up (hours, second prices, combos, what is restricted): on where they are usual.
+        // These do nothing until somebody sets them up (hours, second prices, combos, recipes, what is restricted): on where they are usual.
         (Venue.Bar, Feature.HappyHour or Feature.AgeCheck) => true,
         (Venue.CounterService or Venue.FoodTruck, Feature.Combos) => true,
+        (Venue.Restaurant or Venue.Cafe, Feature.Recipes) => true,
+        (_, Feature.Recipes) => false,
         (_, Feature.HappyHour or Feature.OrderTypePrices or Feature.Combos or Feature.AgeCheck) => false,
         // Money added to the customer's bill is never a surprise: only where the kind of place was chosen and usually has it.
         (null or Venue.Custom, Feature.ServiceCharge) => false,

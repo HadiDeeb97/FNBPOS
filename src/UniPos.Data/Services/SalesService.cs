@@ -174,6 +174,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
                 StockLedger.Apply(db, product, -l.Quantity, StockMovementType.Sale, user.Id, sale.ReceiptNumber,
                     allowNegative: settings.AllowNegativeStock || order is not null);
         }
+        if (features.Recipes) await IngredientLedger.TakeForSaleAsync(db, priced, sale.ReceiptNumber, user.Id, ct);
 
         if (order is not null)
         {
@@ -467,8 +468,15 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         return query;
     }
 
-    /// <summary>Voids a sale that has no returns: restocks items and reverses credit/points.</summary>
-    public async Task VoidSaleAsync(int saleId, int userId, string reason, CancellationToken ct = default)
+    /// <summary>Voids a sale that has no returns: puts items and ingredients back in stock and reverses credit/points.</summary>
+    public Task VoidSaleAsync(int saleId, int userId, string reason, CancellationToken ct = default) =>
+        QueryHelpers.RetryOnTillConflictAsync(async () =>
+        {
+            await VoidOnceAsync(saleId, userId, reason, ct);
+            return true;
+        }, ct);
+
+    private async Task VoidOnceAsync(int saleId, int userId, string reason, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(reason)) throw new BusinessRuleException(Loc.T("Err.VoidReasonRequired"));
 
@@ -501,6 +509,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             // Checked on save, so a return taken at another till meanwhile stops the void.
             db.Entry(line).Property(l => l.ReturnedQuantity).IsModified = true;
         }
+        await IngredientLedger.PutBackAsync(db, sale.ReceiptNumber, StockMovementType.Sale, StockMovementType.Void, userId, "Sale voided", ct);
 
         if (sale.Customer is { } customer)
         {
@@ -513,11 +522,19 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         sale.VoidedAt = DateTime.Now;
         sale.VoidedByUserId = userId;
         sale.VoidReason = reason.Trim();
-        await SaveAsync(db, ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another till sold the same ingredients, or returned or voided this sale: look at it again from the start.
+            throw new TillConflictException(Loc.T("Err.ConcurrentSale"));
+        }
     }
 
     /// <summary>
-    /// Erases a sale for good: its stock goes back on the shelf, store credit and points spent or earned on it are
+    /// Erases a sale for good: its stock goes back on the shelf (ingredients too), store credit and points spent or earned on it are
     /// reversed, and the sale, its lines and payments are removed, so it is gone from history, the shift and reports.
     /// Only while its shift is open and nothing was returned or settled by a delivery company (as for a void). A sale
     /// voided earlier just disappears (its stock and balances were put back by the void). The stock history keeps the
@@ -558,6 +575,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             foreach (var line in sale.Lines)
             foreach (var product in StockLedger.Contents(line))
                 StockLedger.Apply(db, product, line.Quantity, StockMovementType.SaleDeleted, userId, sale.ReceiptNumber, "Sale deleted");
+            await IngredientLedger.PutBackAsync(db, sale.ReceiptNumber, StockMovementType.Sale, StockMovementType.SaleDeleted, userId, "Sale deleted", ct);
             if (sale.Customer is { } customer)
             {
                 customer.StoreCredit += sale.Payments.Where(p => p.Method == PaymentMethod.StoreCredit).Sum(p => p.Amount);
@@ -665,20 +683,4 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             .Include(s => s.User)
             .Include(s => s.Server)
             .AsSplitQuery();
-
-    internal static async Task SaveAsync(PosDbContext db, CancellationToken ct)
-    {
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new BusinessRuleException(Loc.T("Err.ConcurrentSale"));
-        }
-        catch (DbUpdateException ex) when (QueryHelpers.IsUniqueViolation(ex))
-        {
-            throw new BusinessRuleException(Loc.T("Err.ReceiptNumberTaken"));
-        }
-    }
 }

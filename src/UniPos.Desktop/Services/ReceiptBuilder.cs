@@ -326,9 +326,9 @@ public static class ReceiptBuilder
         };
         foreach (var l in po.Lines)
         {
-            var name = l.Product?.Name ?? "";
+            var name = l.ItemName;
             if (name.Length > 30) name = name[..30];
-            var sku = l.Product?.Sku ?? "";
+            var sku = l.ItemDetail;
             if (sku.Length > 20) sku = sku[..20];
             lines.Add($"{sku,-20} {name,-30} {l.QuantityOrdered,5} {M(l.UnitCost),9} {M(l.LineTotal),10}");
         }

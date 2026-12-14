@@ -15,6 +15,9 @@
     <DataTemplate DataType="{x:Type vm:CustomersViewModel}"><v:CustomersView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ProductsViewModel}"><v:ProductsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:InventoryViewModel}"><v:InventoryView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:IngredientsViewModel}"><v:IngredientsView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:RecipesViewModel}"><v:RecipesView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:WasteViewModel}"><v:WasteView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:PurchaseOrdersViewModel}"><v:PurchaseOrdersView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SuppliersViewModel}"><v:SuppliersView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:CategoriesViewModel}"><v:CategoriesView /></DataTemplate>
@@ -54,6 +57,9 @@
     <DataTemplate DataType="{x:Type dlg:PickTableViewModel}"><vd:PickTableView /></DataTemplate>
     <DataTemplate DataType="{x:Type dlg:ProductEditorViewModel}"><vd:ProductEditorView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:StockAdjustViewModel}"><vd:StockAdjustView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:IngredientEditorViewModel}"><vd:IngredientEditorView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:IngredientAdjustViewModel}"><vd:IngredientAdjustView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:WasteEditorViewModel}"><vd:WasteEditorView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:PurchaseOrderEditorViewModel}"><vd:PurchaseOrderEditorView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ReceivePurchaseOrderViewModel}"><vd:ReceivePurchaseOrderView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:UserEditorViewModel}"><vd:UserEditorView /></DataTemplate>

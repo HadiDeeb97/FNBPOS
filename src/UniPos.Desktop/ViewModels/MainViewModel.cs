@@ -145,6 +145,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Nav<ModifierGroupsViewModel>("Nav.Modifiers", "", Permission.ViewProducts),
             Nav<InventoryViewModel>("Nav.Inventory", "", Permission.ManageInventory),
             Nav<CategoriesViewModel>("Nav.Categories", "", Permission.ManageProducts));
+        AddGroup("Nav.Group.Recipes",
+            Nav<IngredientsViewModel>("Nav.Ingredients", "\uE807", Permission.ManageInventory, Feature.Recipes),
+            Nav<RecipesViewModel>("Nav.Recipes", "\uE82D", Permission.ManageProducts, Feature.Recipes),
+            Nav<WasteViewModel>("Nav.Waste", "\uE74D", Permission.ManageInventory, Feature.Recipes));
         AddGroup("Nav.Group.Purchasing",
             Nav<PurchaseOrdersViewModel>("Nav.PurchaseOrders", "", Permission.ManagePurchasing, Feature.Purchasing),
             Nav<SuppliersViewModel>("Nav.Suppliers", "", Permission.ManagePurchasing, Feature.Purchasing));

@@ -9,7 +9,7 @@ public class QueryWarmUp(
     ProductService products, InventoryService inventory, CustomerService customers, SalesService sales,
     ReturnService returns, ReportService reports, CategoryService categories, SupplierService suppliers,
     ShiftService shifts, PurchaseOrderService purchaseOrders, BackupService backups, DeliveryService deliveries,
-    OrderService orders, FloorPlanService floor, TimeRuleService timeRules)
+    OrderService orders, FloorPlanService floor, TimeRuleService timeRules, IngredientService ingredients, RecipeService recipes, WasteService waste)
 {
     public async Task RunAsync(CancellationToken ct = default)
     {
@@ -45,6 +45,9 @@ public class QueryWarmUp(
             () => shifts.GetShiftsAsync(today, tomorrow, ct: ct),
             () => inventory.GetStockAsync(ct: ct),
             () => inventory.GetStockAsync("~", ct: ct),
+            () => ingredients.GetAsync(ct: ct),
+            () => recipes.GetAllAsync(ct),
+            () => waste.GetAsync(today, tomorrow, ct),
             () => reports.GetInventoryValuationAsync(ct),
             () => reports.GetSalesReportAsync(today, tomorrow, ct),
             () => reports.GetStockAlertsAsync(today, tomorrow, ct),

@@ -12,8 +12,8 @@ public class FeatureSetTests
     [Fact]
     public void A_store_not_set_up_has_everything_on_but_the_service_charge_and_what_needs_setting_up()
     {
-        // Nothing is added to a customer's bill before somebody chose it, and the last four do nothing until they are set up.
-        Feature[] off = [Feature.ServiceCharge, Feature.HappyHour, Feature.OrderTypePrices, Feature.Combos, Feature.AgeCheck];
+        // Nothing is added to a customer's bill before somebody chose it, and the others do nothing until they are set up.
+        Feature[] off = [Feature.ServiceCharge, Feature.HappyHour, Feature.OrderTypePrices, Feature.Combos, Feature.AgeCheck, Feature.Recipes];
         var set = FeatureSet.Resolve(null, [], "till-1");
         Assert.All(FeatureCatalog.All, f => Assert.Equal(!off.Contains(f), set.IsOn(f)));
     }
@@ -29,6 +29,10 @@ public class FeatureSetTests
         var set = FeatureSet.Resolve(venue, [], null);
         Assert.Equal((happyHour, combos, ageCheck, false), (set.HappyHour, set.Combos, set.AgeCheck, set.OrderTypePrices));
     }
+
+    [Fact]
+    public void Restaurants_and_cafes_start_with_recipes() =>
+        Assert.Equal([Venue.Cafe, Venue.Restaurant], Presets.All.Where(v => Presets.IsOn(v, Feature.Recipes)));
 
     [Theory]
     [InlineData(Venue.Restaurant, true, true)]

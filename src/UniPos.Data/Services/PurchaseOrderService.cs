@@ -25,6 +25,7 @@ public class PurchaseOrderService(IDbContextFactory<PosDbContext> factory)
         return await db.PurchaseOrders.AsNoTracking()
             .Include(p => p.Supplier)
             .Include(p => p.Lines).ThenInclude(l => l.Product)
+            .Include(p => p.Lines).ThenInclude(l => l.Ingredient)
             .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.Id == id, ct);
     }
@@ -36,19 +37,24 @@ public class PurchaseOrderService(IDbContextFactory<PosDbContext> factory)
         var lines = order.Lines.Where(l => l.QuantityOrdered > 0).ToList();
         if (lines.Count == 0) throw new BusinessRuleException(Loc.T("Err.OrderNeedsItem"));
         if (lines.Any(l => l.UnitCost < 0)) throw new BusinessRuleException(Loc.T("Err.UnitCostNegative"));
-        if (lines.GroupBy(l => l.ProductId).Any(g => g.Count() > 1))
+        if (lines.Any(l => l.ProductId is null == l.IngredientId is null)) throw new BusinessRuleException(Loc.T("Err.ItemNotFound"));
+        if (lines.GroupBy(l => (l.ProductId, l.IngredientId)).Any(g => g.Count() > 1))
             throw new BusinessRuleException(Loc.T("Err.ItemOnceOnOrder"));
 
         await using var db = await factory.CreateDbContextAsync(ct);
         // Only counted items come into stock from a supplier.
-        var ids = lines.Select(l => l.ProductId).ToList();
+        var ids = lines.Where(l => l.ProductId is not null).Select(l => l.ProductId!.Value).ToList();
         if (await db.Products.Where(p => ids.Contains(p.Id) && !p.TrackStock).Select(p => p.Name).FirstOrDefaultAsync(ct) is { } untracked)
             throw new BusinessRuleException(Loc.T("Err.StockNotTracked", untracked));
+        var ingredientIds = lines.Where(l => l.IngredientId is not null).Select(l => l.IngredientId!.Value).ToList();
+        var packs = ingredientIds.Count == 0 ? [] : await db.Ingredients.Where(i => ingredientIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, i => i.PackSize, ct);
+        if (packs.Count != ingredientIds.Count) throw new BusinessRuleException(Loc.T("Err.IngredientNotFound"));
 
         PurchaseOrder entity;
         if (order.Id == 0)
         {
             await EnsurePurchasingOnAsync(db, ct);
+            if (packs.Count > 0 && !(await FeatureService.ReadAsync(db, null, ct)).Recipes) throw new BusinessRuleException(Loc.T("Err.RecipesOff"));
             var now = DateTime.Now;
             var stem = QueryHelpers.DayStem("PO", now);
             var last = await QueryHelpers.Highest(db.PurchaseOrders.Where(p => p.OrderNumber.StartsWith(stem)).Select(p => p.OrderNumber))
@@ -80,6 +86,8 @@ public class PurchaseOrderService(IDbContextFactory<PosDbContext> factory)
             entity.Lines.Add(new PurchaseOrderLine
             {
                 ProductId = l.ProductId,
+                IngredientId = l.IngredientId,
+                PackSize = l.IngredientId is { } ingredientId ? packs[ingredientId] : 1,
                 QuantityOrdered = l.QuantityOrdered,
                 UnitCost = Money.Round(l.UnitCost),
             });
@@ -129,11 +137,9 @@ public class PurchaseOrderService(IDbContextFactory<PosDbContext> factory)
     }
 
     /// <summary>
-    /// Books received quantities into stock. <paramref name="receivedByLineId"/> maps PO line id to units received now.
-    /// When <paramref name="updateCosts"/> is set, the item's cost is updated to the PO unit cost.
-    /// </summary>
-    /// <summary>
-    /// Books received quantities into stock. More than still outstanding on a line is refused unless
+    /// Books received quantities into stock. <paramref name="receivedByLineId"/> maps PO line id to items, or packs of an
+    /// ingredient, received now. When <paramref name="updateCosts"/> is set, the cost of the item or the ingredient (and of
+    /// what is made with it) is updated to the order's. More than still outstanding on a line is refused unless
     /// <paramref name="allowOverReceipt"/> (the supplier really sent extra): it catches typos, and a second PC receiving
     /// the same delivery from a screen opened before the first PC saved.
     /// </summary>
@@ -146,23 +152,35 @@ public class PurchaseOrderService(IDbContextFactory<PosDbContext> factory)
         await using var db = await factory.CreateDbContextAsync(ct);
         var po = await db.PurchaseOrders
             .Include(p => p.Lines).ThenInclude(l => l.Product)
+            .Include(p => p.Lines).ThenInclude(l => l.Ingredient)
             .FirstOrDefaultAsync(p => p.Id == id, ct)
             ?? throw new BusinessRuleException(Loc.T("Err.PoNotFound"));
 
         if (po.Status is PurchaseOrderStatus.Cancelled or PurchaseOrderStatus.Received)
             throw new BusinessRuleException(Loc.T("Err.PoClosed"));
 
+        List<int> repriced = [];
         foreach (var (lineId, qty) in receivedByLineId.Where(kv => kv.Value > 0))
         {
             var line = po.Lines.FirstOrDefault(l => l.Id == lineId) ?? throw new BusinessRuleException(Loc.T("Err.PoLineNotFound"));
             if (qty > line.QuantityOutstanding && !allowOverReceipt)
                 throw new BusinessRuleException(Loc.T("Err.ReceiveMoreThanOutstanding",
-                    line.Product!.Name, line.QuantityOutstanding, qty));
+                    line.ItemName, line.QuantityOutstanding, qty));
             line.QuantityReceived += qty;
+            if (line.Ingredient is { } ingredient)
+            {
+                IngredientLedger.Apply(db, ingredient, qty * line.PackSize, StockMovementType.PurchaseReceipt, userId, po.OrderNumber);
+                if (!updateCosts) continue;
+                // The price of a pack as it is bought now, should it have changed size since the order.
+                ingredient.PackCost = Math.Round(line.UnitCost / line.PackSize * ingredient.PackSize, 4, MidpointRounding.AwayFromZero);
+                repriced.Add(ingredient.Id);
+                continue;
+            }
             var product = line.Product!;
             StockLedger.Apply(db, product, qty, StockMovementType.PurchaseReceipt, userId, po.OrderNumber);
             if (updateCosts) product.Cost = line.UnitCost;
         }
+        if (repriced.Count > 0 && (await FeatureService.ReadAsync(db, null, ct)).Recipes) await RecipeCosts.RefreshAsync(db, repriced, ct);
 
         po.Status = po.Lines.All(l => l.QuantityReceived >= l.QuantityOrdered)
             ? PurchaseOrderStatus.Received

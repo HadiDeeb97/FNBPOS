@@ -111,7 +111,7 @@ public sealed partial class ProductEditorViewModel : DialogViewModelBase
 
     public static async Task<ProductEditorViewModel> CreateAsync(
         IDialogService dialogs, ProductService products, CategoryService categories, SupplierService suppliers,
-        ModifierService modifiers, KitchenService kitchen, Session session, Product? product)
+        ModifierService modifiers, KitchenService kitchen, RecipeService recipes, Session session, Product? product)
     {
         var vm = new ProductEditorViewModel(dialogs, products, session, product)
         {
@@ -120,6 +120,7 @@ public sealed partial class ProductEditorViewModel : DialogViewModelBase
             Categories = (await categories.GetAllAsync(includeInactive: true)).Where(c => c.IsActive || c.Id == product?.CategoryId).ToList(),
             Suppliers = (await suppliers.GetAllAsync(includeInactive: true)).Where(s => s.IsActive || s.Id == product?.SupplierId).ToList(),
         };
+        vm.CostFromRecipe = product is not null && (await recipes.GetCostedAsync()).Contains(new RecipeTarget(product.Id, IsOption: false));
         vm.SelectedCategory = vm.Categories.FirstOrDefault(c => c.Id == product?.CategoryId) ?? vm.Categories.FirstOrDefault();
         vm.SelectedSupplier = vm.Suppliers.FirstOrDefault(s => s.Id == product?.SupplierId);
         // Active stations, plus the item's own if switched off since (saving would otherwise drop it).
@@ -232,6 +233,9 @@ public sealed partial class ProductEditorViewModel : DialogViewModelBase
     [ObservableProperty] public partial bool IsActive { get; set; } = true;
     [ObservableProperty] public partial bool SoldOut { get; set; }
     [ObservableProperty] public partial bool TrackStock { get; set; }
+
+    /// <summary>It has a recipe: its cost is worked out from the ingredients, not typed.</summary>
+    [ObservableProperty] public partial bool CostFromRecipe { get; set; }
     [ObservableProperty] public partial int OpeningStock { get; set; }
     [ObservableProperty] public partial int ReorderLevel { get; set; } = 2;
     [ObservableProperty] public partial Category? SelectedCategory { get; set; }
@@ -284,6 +288,7 @@ public sealed partial class ProductEditorViewModel : DialogViewModelBase
         _id = 0;
         Code = Barcode = null;
         OpeningStock = 0;
+        CostFromRecipe = false;
         if (!keep)
         {
             Description = null;

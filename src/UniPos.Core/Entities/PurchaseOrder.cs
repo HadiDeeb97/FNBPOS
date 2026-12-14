@@ -26,12 +26,24 @@ public class PurchaseOrderLine : Entity
     public int PurchaseOrderId { get; set; }
     public PurchaseOrder? PurchaseOrder { get; set; }
 
-    public int ProductId { get; set; }
+    /// <summary>What is ordered: a counted item, or packs of an ingredient.</summary>
+    public int? ProductId { get; set; }
     public Product? Product { get; set; }
+    public int? IngredientId { get; set; }
+    public Ingredient? Ingredient { get; set; }
 
+    /// <summary>What one pack of the ingredient held when it was ordered, in its own unit; 1 for an item.</summary>
+    public decimal PackSize { get; set; } = 1;
+
+    /// <summary>Items, or packs of an ingredient.</summary>
     public int QuantityOrdered { get; set; }
     public int QuantityReceived { get; set; }
     public decimal UnitCost { get; set; }
+
+    public string ItemName => Ingredient?.Name ?? Product?.Name ?? "";
+
+    /// <summary>The item's code, or what a pack of the ingredient holds ("Bag, 25 kg").</summary>
+    public string ItemDetail => Ingredient is { } i ? Text.PackText.Describe(i.PackName, PackSize, i.Unit) : Product?.Sku ?? "";
 
     public decimal LineTotal => QuantityOrdered * UnitCost;
     public int QuantityOutstanding => Math.Max(0, QuantityOrdered - QuantityReceived);

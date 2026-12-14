@@ -218,6 +218,13 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
         entity.IsCombo = product.IsCombo;
         entity.StationId = product.IsCombo ? null : product.StationId;
         entity.Cost = product.IsCombo ? 0 : Money.Round(product.Cost);
+        var recipe = isNew ? [] : await db.RecipeLines.AsNoTracking().Include(r => r.Ingredient).Where(r => r.ProductId == product.Id).ToListAsync(ct);
+        if (recipe.Count > 0)
+        {
+            // What it is made of is either counted itself, or its ingredients are: never both.
+            if (product.IsCombo || product.TrackStock) throw new BusinessRuleException(Loc.T("Err.ItemHasRecipe", name));
+            if ((await FeatureService.ReadAsync(db, null, ct)).Recipes) entity.Cost = RecipeCosts.Cost(recipe);
+        }
         entity.TrackStock = product is { IsCombo: false, TrackStock: true };
         entity.ReorderLevel = Math.Max(0, product.ReorderLevel);
         entity.IsActive = product.IsActive;
@@ -378,6 +385,7 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
         || await db.SaleLineParts.AnyAsync(p => p.ProductId == productId, ct)
         || await db.OrderLineParts.AnyAsync(p => p.ProductId == productId, ct)
         || await db.PurchaseOrderLines.AnyAsync(l => l.ProductId == productId, ct)
+        || await db.WasteEntries.AnyAsync(w => w.ProductId == productId, ct)
         || await db.StockMovements.AnyAsync(m => m.ProductId == productId && m.Type != StockMovementType.InitialStock, ct);
 
     private static void Validate(Product product)

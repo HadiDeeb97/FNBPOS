@@ -26,7 +26,7 @@ internal static class StockLedger
     {
         if (!product.TrackStock)
         {
-            if (type is StockMovementType.Sale or StockMovementType.Return or StockMovementType.Void or StockMovementType.SaleDeleted)
+            if (type is StockMovementType.Sale or StockMovementType.Return or StockMovementType.Void or StockMovementType.SaleDeleted or StockMovementType.Waste)
                 return null;
             throw new BusinessRuleException(Loc.T("Err.StockNotTracked", product.Name));
         }

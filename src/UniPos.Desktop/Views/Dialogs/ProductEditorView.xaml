@@ -62,9 +62,11 @@
                         </StackPanel>
                         <StackPanel Grid.Column="2" Visibility="{Binding IsCombo, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                             <TextBlock Text="{l:T Menu.Cost}" Style="{StaticResource FieldLabel}" />
-                            <TextBox Text="{Binding Cost, StringFormat=0.00}" />
+                            <TextBox Text="{Binding Cost, StringFormat=0.00}" IsReadOnly="{Binding CostFromRecipe}" />
                         </StackPanel>
                     </Grid>
+                    <TextBlock Text="{l:T Recipes.CostFromRecipe}" Style="{StaticResource HintText}" TextWrapping="Wrap"
+                               Visibility="{Binding CostFromRecipe, Converter={StaticResource BoolToVis}}" />
                     <TextBlock Text="{Binding MarginText}" Style="{StaticResource HintText}" />
 
                     <!-- Another price for takeaway or delivery -->

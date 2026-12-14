@@ -93,6 +93,34 @@ public enum StockMovementType
 
     /// <summary>Put back when a sale was deleted for good.</summary>
     SaleDeleted = 10,
+
+    /// <summary>Thrown away (<see cref="Entities.WasteEntry"/>), or put back when the entry was a mistake.</summary>
+    Waste = 11,
+}
+
+/// <summary>What an ingredient is counted in. Larger amounts are shown and typed as kilograms and litres.</summary>
+public enum IngredientUnit
+{
+    Gram = 0,
+    Millilitre = 1,
+    Piece = 2,
+}
+
+/// <summary>Why something was thrown away.</summary>
+public enum WasteReason
+{
+    Expired = 0,
+
+    /// <summary>Burnt, or made wrong.</summary>
+    Mistake = 1,
+    Dropped = 2,
+
+    /// <summary>The guest sent it back.</summary>
+    SentBack = 3,
+
+    /// <summary>Eaten by the staff: not thrown away, but not sold either.</summary>
+    StaffMeal = 4,
+    Other = 5,
 }
 
 public enum PurchaseOrderStatus
