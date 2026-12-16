@@ -663,7 +663,7 @@
                             <Border Style="{StaticResource TableCard}">
                                 <DataGrid Style="{StaticResource ReportGrid}" ItemsSource="{Binding Report.ShiftCloses}" infra:LayoutMemory.Key="Reports.ShiftCloses">
                                     <DataGrid.Columns>
-                                    <DataGridTextColumn Header="{l:T Shift.ClosedCol}" Binding="{Binding ClosedAt, Converter={StaticResource DateText}}" Width="Auto" MinWidth="110" />
+                                    <DataGridTextColumn Header="{l:T Shift.ClosedCol}" Binding="{Binding ClosedAt, Converter={StaticResource DateText}}" Width="Auto" MinWidth="145" />
                                     <DataGridTextColumn Header="{l:T Common.Cashier}" Binding="{Binding Cashier}" Width="*" MinWidth="140" />
                                     <DataGridTextColumn Header="{l:T Shift.ExpectedCol}" Binding="{Binding Expected, Converter={StaticResource Money}}" Width="Auto" MinWidth="85" ElementStyle="{StaticResource RightCell}" />
                                     <DataGridTextColumn Header="{l:T Shift.CountedCol}" Binding="{Binding Counted, Converter={StaticResource Money}}" Width="Auto" MinWidth="85" ElementStyle="{StaticResource RightCell}" />

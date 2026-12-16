@@ -25,6 +25,7 @@
   "Payment.LoyaltyInfo": "{0} نقطة = {1}",
   "Payment.NoOtherTenders": "لا توجد دفعات بالبطاقة أو المحفظة بعد.",
   "Payment.OtherCaption": "بطاقة، محفظة ورصيد (بالدولار)",
+  "Payment.OtherCaptionLbp": "بطاقة، محفظة ورصيد (بالليرة)",
   "Payment.PointsWorth": "قيمة النقاط {0}.",
   "Payment.PoundsReceived": "المبلغ المستلم بالليرة",
   "Payment.RedeemPoints": "استخدام النقاط ({0})",

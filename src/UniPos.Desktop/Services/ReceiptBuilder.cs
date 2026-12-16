@@ -18,6 +18,7 @@ public static class ReceiptBuilder
     {
         var lang = s.ReceiptLanguage;
         string R(string key, params object?[] args) => Loc.Format(lang, key, args);
+        var money = SaleMoney.For(s, sale.ExchangeRate);
 
         var extra = new List<string>();
         if (sale.Status == SaleStatus.Voided)
@@ -27,7 +28,7 @@ public static class ReceiptBuilder
             if (sale.LoyaltyPointsEarned > 0) extra.Add(R("Receipt.PointsEarned", sale.LoyaltyPointsEarned));
             if (sale.LoyaltyPointsRedeemed > 0) extra.Add(R("Receipt.PointsRedeemed", sale.LoyaltyPointsRedeemed));
             extra.Add(R("Receipt.PointsBalance", sale.Customer.LoyaltyPoints));
-            if (sale.Customer.StoreCredit > 0) extra.Add(R("Receipt.CreditBalance", Money.Format(sale.Customer.StoreCredit, s.CurrencySymbol)));
+            if (sale.Customer.StoreCredit > 0) extra.Add(R("Receipt.CreditBalance", money.Format(sale.Customer.StoreCredit, lang)));
         }
         if (sale.Channel != SalesChannel.InStore) extra.Add(R("Receipt.Channel", Loc.Get(lang, $"Enum.SalesChannel.{sale.Channel}")));
         if (!string.IsNullOrWhiteSpace(sale.Courier)) extra.Add(R("Receipt.Courier", sale.Courier));
@@ -45,16 +46,11 @@ public static class ReceiptBuilder
             payments.Add(new ReceiptPayment(R("Receipt.CardCharged"), sale.Payments.Where(p => p.Method == PaymentMethod.Card).Sum(p => p.Amount + p.Tip)));
         }
         if (sale.CashTendered > 0)
-            payments.Add(new ReceiptPayment(PaymentLabel(lang, PaymentMethod.Cash, null), sale.CashTendered));
+            payments.Add(new ReceiptPayment(PaymentLabel(lang, PaymentMethod.Cash, null), sale.CashTendered, Money.Format(sale.CashTendered, s.CurrencySymbol)));
         if (sale.CashTenderedLbp > 0)
             payments.Add(new ReceiptPayment(PaymentLabel(lang, PaymentMethod.CashLbp, null), 0, Lbp.Format(sale.CashTenderedLbp, lang)));
 
-        string? secondaryTotal = null;
-        if (sale.ExchangeRate > 0)
-        {
-            secondaryTotal = Lbp.Format(Lbp.ToPay(sale.Total, sale.ExchangeRate, s.LbpRounding), lang);
-            extra.Insert(0, R("Receipt.Rate", sale.ExchangeRate.ToString("N0")));
-        }
+        if (sale.ExchangeRate > 0) extra.Insert(0, R("Receipt.Rate", sale.ExchangeRate.ToString("N0")));
 
         return new ReceiptDocument
         {
@@ -85,7 +81,9 @@ public static class ReceiptBuilder
             ServiceChargePercent = sale.ServiceChargePercent,
             DeliveryFee = sale.DeliveryFee,
             Total = sale.Total,
-            SecondaryTotal = secondaryTotal,
+            Money = money,
+            TotalText = money.Total(sale.Total, lang),
+            SecondaryTotal = money.OtherTotal(sale.Total, lang),
             Payments = payments,
             Change = sale.ChangeGiven,
             ChangeLbp = sale.ChangeGivenLbp > 0 ? Lbp.Format(sale.ChangeGivenLbp, lang) : null,
@@ -102,6 +100,7 @@ public static class ReceiptBuilder
     {
         var lang = s.ReceiptLanguage;
         string R(string key, params object?[] args) => Loc.Format(lang, key, args);
+        var money = SaleMoney.For(s);
 
         var extra = new List<string>();
         if (s.ActiveLbpRate > 0) extra.Add(R("Receipt.Rate", s.ActiveLbpRate.ToString("N0")));
@@ -136,7 +135,9 @@ public static class ReceiptBuilder
             TaxRate = s.TaxRate,
             PricesIncludeTax = s.PricesIncludeTax,
             Total = totals.Total,
-            SecondaryTotal = s.ActiveLbpRate > 0 ? Lbp.Format(Lbp.ToPay(totals.Total, s.ActiveLbpRate, s.LbpRounding), lang) : null,
+            Money = money,
+            TotalText = money.Total(totals.Total, lang),
+            SecondaryTotal = money.OtherTotal(totals.Total, lang),
             ExtraLines = extra,
             Footer = s.ReceiptFooter,
             CurrencySymbol = s.CurrencySymbol,
@@ -152,7 +153,7 @@ public static class ReceiptBuilder
         {
             var sl = sale.Lines.First(l => l.Id == rl.SaleLineId);
             return new ReceiptLine(sl.ProductName, (sl.Options + (rl.Restocked ? "" : R("Receipt.NotRestocked"))).Trim(),
-                rl.Quantity, Money.Round(rl.RefundAmount / rl.Quantity), 0, rl.RefundAmount);
+                rl.Quantity, sale.PriceUnit.Round(rl.RefundAmount / rl.Quantity), 0, rl.RefundAmount);
         }).ToList();
 
         var extra = new List<string>();
@@ -181,6 +182,8 @@ public static class ReceiptBuilder
             TaxRate = s.TaxRate,
             PricesIncludeTax = true, // refunds always include the tax that was charged
             Total = ret.TotalRefund,
+            // What the customer paid, at the rate it was paid at.
+            Money = SaleMoney.For(s, sale.ExchangeRate),
             TotalLabel = R("Receipt.Refund"),
             Payments = ret.Refunds
                 .GroupBy(r => r.Method)
@@ -188,7 +191,12 @@ public static class ReceiptBuilder
                 .Select(g => new ReceiptPayment(
                     R("Receipt.RefundedTo", Loc.Get(lang, $"Enum.RefundMethod.{g.Key}")),
                     g.Sum(r => r.Amount),
-                    g.Key == RefundMethod.CashLbp ? Lbp.Format(g.Sum(r => r.AmountLbp), lang) : null))
+                    g.Key switch
+                    {
+                        RefundMethod.CashLbp => Lbp.Format(g.Sum(r => r.AmountLbp), lang),
+                        RefundMethod.Cash => Money.Format(g.Sum(r => r.Amount), s.CurrencySymbol),
+                        _ => null,
+                    }))
                 .ToList(),
             ExtraLines = extra,
             CurrencySymbol = s.CurrencySymbol,

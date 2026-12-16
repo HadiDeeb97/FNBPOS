@@ -371,7 +371,7 @@ public sealed partial class SettingsViewModel(IDialogService dialogs, SettingsSe
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{record.FilePath}\"") { UseShellExecute = true });
     }
 
-    /// <summary>LBP rounding steps offered (amounts collected round up to it, change and refunds round down).</summary>
+    /// <summary>LBP rounding steps offered (amounts collected round up to it, change and refunds to the nearest).</summary>
     public int[] LbpRoundings { get; } = [1, 100, 250, 500, 1_000, 5_000, 10_000];
 
     public string RateText => Loc.T("Rate.Short", Settings.LbpRate.ToString("N0"));
@@ -602,9 +602,22 @@ public sealed partial class SettingsViewModel(IDialogService dialogs, SettingsSe
         Backups = await backup.GetRecentAsync(BackupsShown);
     });
 
+    /// <summary>
+    /// Typing prices in the other currency turns every price on the menu into it, so it is asked first; true to go on.
+    /// </summary>
+    private bool ConfirmPriceCurrency()
+    {
+        var toLbp = Settings is { LbpEnabled: true, PriceCurrency: PriceCurrency.Lbp };
+        if (toLbp == settings.Current.PriceUnit.IsLbp) return true;
+        return Dialogs.Confirm(
+            toLbp ? Loc.T("Settings.PricesToLbp", settings.Current.LbpRate.ToString("N0"), Settings.LbpRounding.ToString("N0")) : Loc.T("Settings.PricesToUsd"),
+            Loc.T("Settings.PriceCurrency"));
+    }
+
     [RelayCommand]
     private Task SaveAsync() => RunAsync(async () =>
     {
+        if (!ConfirmPriceCurrency()) return;
         SavePrinters();
         // Features first: switching one off can be refused (work still waiting), and then nothing else is saved either.
         await SaveFeaturesAsync();

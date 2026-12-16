@@ -2,19 +2,22 @@ using UniPos.Core.Localization;
 
 namespace UniPos.Core.Pricing;
 
-/// <summary>Lebanese pound amounts. Prices stay in dollars; LBP is a second cash currency at the store's rate.</summary>
+/// <summary>Lebanese pound amounts. Amounts are kept in dollars; LBP is a second cash currency at the store's rate.</summary>
 public static class Lbp
 {
+    /// <summary>What a dollar amount is in whole pounds, before any rounding to notes.</summary>
+    public static decimal Exact(decimal usd, decimal rate) => Math.Round(usd * rate, 0, MidpointRounding.AwayFromZero);
+
     /// <summary>LBP the customer must hand over for a dollar amount: rounded up so the drawer is never short.</summary>
     public static decimal ToPay(decimal usd, decimal rate, int rounding) =>
-        rate <= 0 || usd <= 0 ? 0 : RoundUp(usd * rate, rounding);
+        rate <= 0 || usd <= 0 ? 0 : RoundUp(Exact(usd, rate), rounding);
 
     /// <summary>
     /// LBP handed out for a dollar amount (refunds): to the nearest note, like change, so a cent or two isn't lost to
     /// either side. The drawer records exactly what was handed out.
     /// </summary>
     public static decimal ToGive(decimal usd, decimal rate, int rounding) =>
-        rate <= 0 || usd <= 0 ? 0 : RoundNearest(usd * rate, rounding);
+        rate <= 0 || usd <= 0 ? 0 : RoundNearest(Exact(usd, rate), rounding);
 
     public static decimal RoundUp(decimal lbp, int rounding)
     {
@@ -53,7 +56,8 @@ public sealed record CashTender(decimal Usd, decimal Lbp, ChangeCurrency ChangeI
 /// <summary>
 /// Works out whether cash in dollars and pounds covers what is due, and the change in each currency.
 /// Comparisons are done in LBP (dollars x rate), which is exact, so a customer paying the LBP amount on the
-/// screen is never a fraction short.
+/// screen is never a fraction short. Where prices are in pounds, what is due in dollars has more decimals than the
+/// cents on the screen: paying those cents covers it too.
 /// </summary>
 public sealed record CashSettlement
 {
@@ -98,10 +102,12 @@ public sealed record CashSettlement
         var step = Math.Max(1, rounding);
 
         // Everything in "LBP units" (dollars x rate) so the comparison has no rounding error.
-        var due = dueUsd * r;
+        var dueCents = Money.Round(dueUsd);
+        var due = lbpOn ? Lbp.Exact(dueUsd, r) : dueUsd;
+        var enough = Math.Min(due, dueCents * r);
         var tendered = tender.Usd * r + tender.Lbp;
 
-        if (tendered < due)
+        if (tendered < enough)
         {
             var shortUsd = Money.Round((due - tendered) / r);
             if (shortUsd == 0) shortUsd = 0.01m;
@@ -116,7 +122,7 @@ public sealed record CashSettlement
 
         // Pound change goes to the nearest note: owing 895 LBP (one cent at 89,500) the customer gets 1,000 rather
         // than nothing, and the drawer records the 1,000 that actually left it.
-        var extra = tendered - due;
+        var extra = tender.Lbp == 0 && tender.Usd == dueCents ? 0 : Math.Max(0, tendered - due);
         var (changeUsd, changeLbp) = tender.HasSplit
             ? Split(extra, r, step, tender.GiveUsd, tender.GiveLbp)
             : ByChoice(extra, r, step, lbpOn ? tender.ChangeIn : ChangeCurrency.Usd, lbpOn);
@@ -170,7 +176,7 @@ public sealed record CashSettlement
     private static CashSettlement Settled(decimal dueUsd, CashTender tender, decimal rate, int step, decimal changeUsd, decimal changeLbp)
     {
         // Dollars stay in the drawer first; the rest of the cash due came from pounds.
-        var appliedUsd = Math.Clamp(tender.Usd - changeUsd, 0, dueUsd);
+        var appliedUsd = tender.Lbp == 0 ? dueUsd : Math.Clamp(tender.Usd - changeUsd, 0, dueUsd);
         return new CashSettlement
         {
             DueUsd = dueUsd, TenderedUsd = tender.Usd, TenderedLbp = tender.Lbp, Rate = rate, Rounding = step,

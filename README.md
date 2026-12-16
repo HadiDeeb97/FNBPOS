@@ -47,7 +47,7 @@ later. What is off disappears from the screens, and nothing recorded with it is 
 | --- | --- |
 | **Register** | Pick from the menu or search by name, code or barcode; options ("Large", "oat milk", "no onions") and a note for the kitchen on each item; line and cart discounts with a limit for cashiers; hold and resume |
 | **Menu** | Items with a category, price, cost, station and code; modifier groups shared by many items; "sold out for now"; packaged goods can be counted in stock and scanned |
-| **Payments** | Cash in dollars and pounds, card, wallet, store credit and loyalty points, in any mix; a bill split evenly between people; change in either currency; receipts on 58/80 mm or A4 |
+| **Payments** | Cash in dollars and pounds, card, wallet, store credit and loyalty points, in any mix; a bill split evenly between people; change in either currency; prices typed and shown in dollars or pounds; receipts on 58/80 mm or A4 |
 | **Refunds** | By receipt number, all or part of it, back the way it was paid or as store credit. Managers only |
 | **Sales history** | Search, reprint, void or delete a sale (managers), export |
 | **Customers** | Profiles with address, purchase history, loyalty points and store credit |
@@ -208,10 +208,15 @@ Sections of features that are off are hidden, unless the dates chosen have somet
 
 ### Cash in Lebanese pounds
 
-* **Settings → Lebanese pounds** switches them on or off and sets the rounding step (1,000 at first). Prices stay in dollars.
+* **Settings → Lebanese pounds** switches them on or off and sets the rounding step (1,000 at first).
+* **Type prices in** dollars or pounds: menu items, options, deals, delivery fees, discounts, and prices typed on the register.
+  Prices typed in pounds stay the same in pounds when the rate changes. Choosing the other currency turns the whole menu into it,
+  after asking; costs stay in dollars.
+* **Show prices and totals in** dollars or pounds: on the register, the payment window, the customer display, the receipt and the
+  bill. The total is also shown smaller in the other currency. Reports, sales history and the drawer's dollars stay in dollars.
 * While paying, type what the customer handed over in dollars, pounds or both, and choose how to give the change.
-* An amount to pay in pounds is rounded **up** to the step; change and refunds are rounded **down**, so the drawer is never short
-  because of rounding. Refunds in pounds use **today's** rate.
+* An amount to pay in pounds is rounded **up** to the step; change and refunds go to the **nearest** step. Refunds in pounds use
+  **today's** rate, but a sale made with prices in pounds gives back the pounds that were paid.
 * Managers and admins change the rate from the top bar. Every change is logged, the other tills pick it up within a minute,
   and a sale shown at an old rate is refused.
 

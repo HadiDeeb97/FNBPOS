@@ -88,7 +88,7 @@
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="{l:T Common.Receipt}" Binding="{Binding Row.ReceiptNumber}" Width="Auto" MinWidth="130" />
                                 <DataGridTextColumn Header="{l:T Deliveries.Invoice}" Binding="{Binding Row.DeliveryReference}" Width="Auto" MinWidth="120" FontFamily="{StaticResource MonoFont}" />
-                                <DataGridTextColumn Header="{l:T Common.Date}" Binding="{Binding Row.CreatedAt, Converter={StaticResource DateText}}" Width="Auto" MinWidth="100" />
+                                <DataGridTextColumn Header="{l:T Common.Date}" Binding="{Binding Row.CreatedAt, Converter={StaticResource DateText}}" Width="Auto" MinWidth="145" />
                                 <DataGridTextColumn Header="{l:T Deliveries.Company}" Binding="{Binding Row.Courier}" Width="Auto" MinWidth="110" />
                                 <DataGridTextColumn Header="{l:T Common.Customer}" Binding="{Binding Row.Customer}" Width="*" MinWidth="140" />
                                 <DataGridTextColumn Header="{l:T Common.Notes}" Binding="{Binding Row.Notes, Converter={StaticResource OneLine}}" Width="*" MinWidth="140" />

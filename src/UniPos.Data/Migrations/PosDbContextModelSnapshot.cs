@@ -163,8 +163,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("ExtraPrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int>("ProductId")
                         .HasColumnType("int");
@@ -256,8 +256,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("StoreCredit")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -304,8 +304,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("nvarchar(150)");
 
                     b.Property<decimal?>("DefaultFee")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -359,15 +359,15 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("Expected")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int>("Method")
                         .HasColumnType("int");
 
                     b.Property<decimal>("Received")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<decimal>("ReceivedLbp")
                         .HasPrecision(18, 2)
@@ -802,8 +802,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<decimal>("Price")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<bool>("SoldOut")
                         .HasColumnType("bit");
@@ -881,8 +881,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("CartDiscountValue")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<DateTime>("ChangedAt")
                         .HasColumnType("datetime2");
@@ -982,8 +982,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<decimal?>("BelowCostApprovedAt")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int>("Course")
                         .HasColumnType("int");
@@ -992,15 +992,15 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("DiscountValue")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<bool>("IsHeld")
                         .HasColumnType("bit");
 
                     b.Property<decimal>("MenuPrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<string>("Note")
                         .HasMaxLength(200)
@@ -1030,8 +1030,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal?>("RegularPrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int>("Round")
                         .HasColumnType("int");
@@ -1041,8 +1041,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("UnitPrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.HasKey("Id");
 
@@ -1085,8 +1085,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("Price")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.HasKey("Id");
 
@@ -1106,8 +1106,8 @@ namespace UniPos.Data.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("ExtraPrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int>("Number")
                         .HasColumnType("int");
@@ -1182,8 +1182,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<decimal>("UnitPrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int>("UserId")
                         .HasColumnType("int");
@@ -1210,8 +1210,8 @@ namespace UniPos.Data.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("Amount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int>("Method")
                         .HasColumnType("int");
@@ -1223,8 +1223,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("Tip")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.HasKey("Id");
 
@@ -1261,8 +1261,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<decimal?>("DeliveryPrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<string>("Description")
                         .HasColumnType("nvarchar(max)");
@@ -1279,8 +1279,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<decimal>("Price")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int>("ReorderLevel")
                         .HasColumnType("int");
@@ -1304,8 +1304,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal?>("TakeawayPrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<bool>("TrackStock")
                         .HasColumnType("bit");
@@ -1603,8 +1603,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("CartDiscountValue")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<decimal>("CashTendered")
                         .HasPrecision(18, 2)
@@ -1636,8 +1636,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("DeliveryFee")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<string>("DeliveryReference")
                         .HasMaxLength(100)
@@ -1649,8 +1649,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("DiscountTotal")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<decimal>("ExchangeRate")
                         .HasPrecision(18, 2)
@@ -1677,6 +1677,9 @@ namespace UniPos.Data.Migrations
                     b.Property<int>("OrderType")
                         .HasColumnType("int");
 
+                    b.Property<int>("PriceCurrency")
+                        .HasColumnType("int");
+
                     b.Property<bool?>("PricesIncludeTax")
                         .HasColumnType("bit");
 
@@ -1689,8 +1692,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("ServiceCharge")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<decimal>("ServiceChargePercent")
                         .HasPrecision(9, 4)
@@ -1700,8 +1703,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("ServiceChargeTax")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int?>("ShiftId")
                         .HasColumnType("int");
@@ -1711,8 +1714,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("Subtotal")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<string>("TableName")
                         .HasMaxLength(40)
@@ -1723,12 +1726,12 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("decimal(9,4)");
 
                     b.Property<decimal>("TaxTotal")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<decimal>("Total")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int>("UserId")
                         .HasColumnType("int");
@@ -1791,16 +1794,16 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<decimal>("DiscountAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<decimal>("LineTotal")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<decimal?>("ListPrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<string>("Note")
                         .HasMaxLength(200)
@@ -1827,8 +1830,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal?>("RegularPrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int>("ReturnedQuantity")
                         .IsConcurrencyToken()
@@ -1843,16 +1846,16 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("nvarchar(64)");
 
                     b.Property<decimal>("TaxAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<decimal>("UnitCost")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("UnitPrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.HasKey("Id");
 
@@ -1894,8 +1897,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("Price")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int>("SaleLineId")
                         .HasColumnType("int");
@@ -1918,8 +1921,8 @@ namespace UniPos.Data.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("ExtraPrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int>("Number")
                         .HasColumnType("int");
@@ -1994,19 +1997,19 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("ServiceChargeRefund")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int?>("ShiftId")
                         .HasColumnType("int");
 
                     b.Property<decimal>("TaxRefund")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<decimal>("TotalRefund")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<int>("UserId")
                         .HasColumnType("int");
@@ -2041,8 +2044,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("RefundAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<bool>("Restocked")
                         .HasColumnType("bit");
@@ -2054,8 +2057,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("TaxAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.HasKey("Id");
 
@@ -2075,8 +2078,8 @@ namespace UniPos.Data.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("Amount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<decimal>("AmountLbp")
                         .HasPrecision(18, 2)
@@ -2345,6 +2348,9 @@ namespace UniPos.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<int>("DisplayCurrency")
+                        .HasColumnType("int");
+
                     b.Property<string>("Email")
                         .HasColumnType("nvarchar(max)");
 
@@ -2375,6 +2381,9 @@ namespace UniPos.Data.Migrations
 
                     b.Property<string>("Phone")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("PriceCurrency")
+                        .HasColumnType("int");
 
                     b.Property<bool>("PricesIncludeTax")
                         .HasColumnType("bit");
@@ -2497,8 +2506,8 @@ namespace UniPos.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("Value")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.HasKey("Id");
 

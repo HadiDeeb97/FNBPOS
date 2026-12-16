@@ -4,6 +4,7 @@ using UniPos.Core;
 using UniPos.Core.Entities;
 using UniPos.Core.Localization;
 using UniPos.Core.Menu;
+using UniPos.Core.Pricing;
 using UniPos.Data.Services;
 using UniPos.Desktop.Converters;
 using UniPos.Desktop.Infrastructure;
@@ -29,7 +30,7 @@ public sealed record TimeRuleRow(TimeRule Rule)
     public string What => Rule.Kind switch
     {
         TimeRuleKind.PercentOff => Loc.T("TimeRules.PercentOffText", Rule.Value),
-        TimeRuleKind.FixedPrice => Loc.T("TimeRules.FixedPriceText", CurrencyFormat.Format(Rule.Value)),
+        TimeRuleKind.FixedPrice => Loc.T("TimeRules.FixedPriceText", CurrencyFormat.Typed.Format(Rule.Value)),
         _ => Loc.EnumText(Rule.Kind),
     };
 
@@ -66,10 +67,36 @@ public sealed partial class TimeRulesViewModel(IDialogService dialogs, TimeRuleS
     [ObservableProperty] public partial string Name { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasValue), nameof(ValueLabel), nameof(KindHint))]
+    [NotifyPropertyChangedFor(nameof(HasValue), nameof(ValueLabel), nameof(KindHint), nameof(ValueText))]
     public partial TimeRuleKind Kind { get; set; }
 
-    [ObservableProperty] public partial decimal Value { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ValueText))]
+    public partial decimal Value { get; set; }
+
+    /// <summary>The value as typed: a percentage, or a price in the currency the store types prices in.</summary>
+    public string ValueText
+    {
+        get => _badValue ?? (Kind == TimeRuleKind.FixedPrice ? CurrencyFormat.Typed.Text(Value) : Value.ToString("0.##", CultureInfo.InvariantCulture));
+        set
+        {
+            var ok = Kind == TimeRuleKind.FixedPrice ? CurrencyFormat.Typed.TryParse(value, out var typed) : PriceRules.TryParsePrice(value, out typed);
+            _badValue = ok ? null : value;
+            if (ok) Value = typed;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>What was typed when it isn't a number: it stays in the box, and can't be saved.</summary>
+    private string? _badValue;
+
+    // 20 percent is not a price of 20: start again, rather than leave a price nobody typed.
+    partial void OnKindChanged(TimeRuleKind oldValue, TimeRuleKind newValue)
+    {
+        _badValue = null;
+        if (CurrencyFormat.Typed.IsLbp && (oldValue == TimeRuleKind.FixedPrice) != (newValue == TimeRuleKind.FixedPrice)) Value = 0;
+    }
+
     [ObservableProperty] public partial bool AllDay { get; set; }
     [ObservableProperty] public partial string StartText { get; set; } = "";
     [ObservableProperty] public partial string EndText { get; set; } = "";
@@ -77,7 +104,7 @@ public sealed partial class TimeRulesViewModel(IDialogService dialogs, TimeRuleS
 
     public IReadOnlyList<TimeRuleKind> Kinds { get; } = Enum.GetValues<TimeRuleKind>();
     public bool HasValue => Kind != TimeRuleKind.OnlyThen;
-    public string ValueLabel => Loc.T(Kind == TimeRuleKind.FixedPrice ? "TimeRules.FixedPrice" : "TimeRules.Percent");
+    public string ValueLabel => Kind == TimeRuleKind.FixedPrice ? Loc.T("TimeRules.FixedPrice") + CurrencyFormat.PriceSuffix : Loc.T("TimeRules.Percent");
     public string KindHint => Loc.T($"TimeRules.Hint.{Kind}");
 
     public IReadOnlyList<TickBox<WeekDays>> Days { get; } = Week.Select(d => new TickBox<WeekDays>(d, ShortDay(d))).ToList();
@@ -104,6 +131,7 @@ public sealed partial class TimeRulesViewModel(IDialogService dialogs, TimeRuleS
     private void Edit(TimeRule? rule)
     {
         _editingId = rule?.Id ?? 0;
+        _badValue = null;
         Name = rule?.Name ?? "";
         Kind = rule?.Kind ?? TimeRuleKind.PercentOff;
         Value = rule?.Value ?? 0;
@@ -159,6 +187,7 @@ public sealed partial class TimeRulesViewModel(IDialogService dialogs, TimeRuleS
     [RelayCommand]
     private Task SaveAsync() => RunAsync(async () =>
     {
+        if (HasValue && _badValue is not null) throw new BusinessRuleException(Loc.T("Prompt.InvalidNumber"));
         AddItem(); // one chosen but not added yet was meant to be
         var targets = Categories.Where(c => c.IsChecked).Select(c => new TimeRuleTarget { CategoryId = c.Value })
             .Concat(Items.Select(i => new TimeRuleTarget { ProductId = i.Id })).ToList();

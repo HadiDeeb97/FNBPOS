@@ -65,7 +65,8 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
-        // Money (prices, costs, totals, balances) is stored to the cent; rates override this below.
+        // Money (costs, cash, balances of the drawer) is stored to the cent; prices and sale amounts (SaleMoneyColumns) and
+        // rates override this below.
         configurationBuilder.Properties<decimal>().HavePrecision(18, 2);
     }
 
@@ -354,6 +355,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             e.Property(x => x.ReceiptNumber).HasMaxLength(32).IsRequired();
             e.HasIndex(x => x.ReceiptNumber).IsUnique();
             e.Ignore(x => x.RefundedTotal);
+            e.Ignore(x => x.PriceUnit);
             // Sales history and reports pick sales by date; carrying the amounts, cashier and customer lets a report read
             // the index alone instead of looking up every sale.
             e.HasIndex(x => x.CreatedAt).IncludeProperties(x => new
@@ -512,6 +514,8 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             e.Property(x => x.CustomerDisplayMessage).HasMaxLength(200);
             e.Property(x => x.Venue).HasConversion<string>().HasMaxLength(30);
             e.Ignore(x => x.ActiveLbpRate);
+            e.Ignore(x => x.PriceUnit);
+            e.Ignore(x => x.ShowsLbp);
         });
 
         b.Entity<FeatureSwitch>(e =>
@@ -582,6 +586,44 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             e.HasIndex(x => x.ChangedAt);
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         });
+
+        SaleMoneyColumns(b);
+    }
+
+    /// <summary>
+    /// Prices and what is worked out from them. Typed in pounds they stand for whole pounds, which takes more decimals than
+    /// the cent (see <see cref="Core.Pricing.MoneyUnit"/>); in a store that types dollars they are still whole cents.
+    /// </summary>
+    private static void SaleMoneyColumns(ModelBuilder b)
+    {
+        void Fine<T>(params string[] columns) where T : class
+        {
+            foreach (var column in columns) b.Entity<T>().Property(column).HasPrecision(18, Core.Pricing.MoneyUnit.Decimals);
+        }
+
+        Fine<Product>(nameof(Product.Price), nameof(Product.TakeawayPrice), nameof(Product.DeliveryPrice));
+        Fine<Modifier>(nameof(Modifier.Price));
+        Fine<ComboChoice>(nameof(ComboChoice.ExtraPrice));
+        Fine<TimeRule>(nameof(TimeRule.Value));
+        Fine<DeliveryPartner>(nameof(DeliveryPartner.DefaultFee));
+        Fine<Customer>(nameof(Customer.StoreCredit));
+        Fine<Order>(nameof(Order.CartDiscountValue));
+        Fine<OrderLine>(nameof(OrderLine.MenuPrice), nameof(OrderLine.UnitPrice), nameof(OrderLine.RegularPrice), nameof(OrderLine.DiscountValue),
+            nameof(OrderLine.BelowCostApprovedAt));
+        Fine<OrderLineModifier>(nameof(OrderLineModifier.Price));
+        Fine<OrderLinePart>(nameof(OrderLinePart.ExtraPrice));
+        Fine<OrderVoid>(nameof(OrderVoid.UnitPrice));
+        Fine<Sale>(nameof(Sale.Subtotal), nameof(Sale.DiscountTotal), nameof(Sale.TaxTotal), nameof(Sale.Total), nameof(Sale.ServiceCharge),
+            nameof(Sale.ServiceChargeTax), nameof(Sale.CartDiscountValue), nameof(Sale.DeliveryFee));
+        Fine<SaleLine>(nameof(SaleLine.UnitPrice), nameof(SaleLine.ListPrice), nameof(SaleLine.RegularPrice), nameof(SaleLine.DiscountAmount),
+            nameof(SaleLine.TaxAmount), nameof(SaleLine.LineTotal));
+        Fine<SaleLineModifier>(nameof(SaleLineModifier.Price));
+        Fine<SaleLinePart>(nameof(SaleLinePart.ExtraPrice));
+        Fine<Payment>(nameof(Payment.Amount), nameof(Payment.Tip));
+        Fine<SaleReturn>(nameof(SaleReturn.TotalRefund), nameof(SaleReturn.ServiceChargeRefund), nameof(SaleReturn.TaxRefund));
+        Fine<SaleReturnRefund>(nameof(SaleReturnRefund.Amount));
+        Fine<SaleReturnLine>(nameof(SaleReturnLine.RefundAmount), nameof(SaleReturnLine.TaxAmount));
+        Fine<DeliverySettlement>(nameof(DeliverySettlement.Expected), nameof(DeliverySettlement.Received));
     }
 
     /// <summary>The same lengths as the lines the parts belong to.</summary>

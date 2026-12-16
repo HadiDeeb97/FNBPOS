@@ -1,6 +1,10 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:infra="clr-namespace:UniPos.Desktop.Infrastructure">
+                    xmlns:infra="clr-namespace:UniPos.Desktop.Infrastructure"
+                    xmlns:conv="clr-namespace:UniPos.Desktop.Converters">
+
+    <!-- Defined here too: templates in this file can't use the converters that App.xaml defines after it loads this file. -->
+    <conv:HasValueToVisibilityConverter x:Key="HasValueToVis" />
 
     <!-- ===================================================================================
          Palette: calm slate neutrals with a teal accent. Every screen uses these brushes,

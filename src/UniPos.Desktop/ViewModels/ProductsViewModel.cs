@@ -17,10 +17,13 @@ public sealed record ProductRow(Product Product, MenuPricing? Pricing = null)
 {
     private readonly MenuPrice _menu = Pricing?.Price(Product) ?? new MenuPrice(Product.Price);
 
-    public string PriceText => Converters.CurrencyFormat.Format(_menu.Price);
+    /// <summary>On the register as the customer sees it; on the menu page as it is typed.</summary>
+    public string PriceText => Pricing is null
+        ? Converters.CurrencyFormat.Typed.Format(_menu.Price)
+        : Converters.CurrencyFormat.Shown.Format(_menu.Price);
 
     /// <summary>The normal price while a happy hour makes it cheaper, shown crossed out; null otherwise.</summary>
-    public string? RegularText => _menu.RegularPrice is { } regular ? Converters.CurrencyFormat.Format(regular) : null;
+    public string? RegularText => _menu.RegularPrice is { } regular ? Converters.CurrencyFormat.Shown.Format(regular) : null;
 
     /// <summary>When it is served, while it isn't ("Breakfast: 07:00 – 11:00"); null when it can be ordered now.</summary>
     public string? NotServed { get; } = Pricing?.NotServed(Product);

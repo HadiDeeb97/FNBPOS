@@ -73,6 +73,7 @@ public class ModifierService(IDbContextFactory<PosDbContext> factory)
             ? new List<RecipeLine>().ToLookup(r => 0)
             : (await db.RecipeLines.AsNoTracking().Include(r => r.Ingredient).Where(r => r.ModifierId != null && kept.Contains(r.ModifierId.Value)).ToListAsync(ct))
                 .ToLookup(r => r.ModifierId!.Value);
+        var unit = await SettingsService.ReadPriceUnitAsync(db, ct);
         foreach (var gone in entity.Options.Where(o => !keep.Contains(o.Id)).ToList()) db.Modifiers.Remove(gone);
         foreach (var (incoming, order) in options.Select((o, i) => (o, i)))
         {
@@ -81,7 +82,7 @@ public class ModifierService(IDbContextFactory<PosDbContext> factory)
                 : entity.Options.FirstOrDefault(o => o.Id == incoming.Id) ?? throw new BusinessRuleException(Loc.T("Err.GroupNotFound"));
             if (incoming.Id == 0) entity.Options.Add(option);
             option.Name = incoming.Name.Trim();
-            option.Price = Money.Round(incoming.Price);
+            option.Price = unit.Round(incoming.Price);
             option.Cost = incoming.Id != 0 && recipes.Contains(incoming.Id) ? RecipeCosts.Cost(recipes[incoming.Id]) : Money.Round(incoming.Cost);
             option.SoldOut = incoming.SoldOut;
             option.IsActive = incoming.IsActive;

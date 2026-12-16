@@ -25,6 +25,7 @@
   "Payment.LoyaltyInfo": "{0} pts = {1}",
   "Payment.NoOtherTenders": "No card or wallet payments yet.",
   "Payment.OtherCaption": "CARD, WALLET AND CREDIT (IN DOLLARS)",
+  "Payment.OtherCaptionLbp": "CARD, WALLET AND CREDIT (IN LBP)",
   "Payment.PointsWorth": "Points are worth {0}.",
   "Payment.PoundsReceived": "Pounds received",
   "Payment.RedeemPoints": "Redeem points ({0})",

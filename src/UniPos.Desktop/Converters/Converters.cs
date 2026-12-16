@@ -5,13 +5,40 @@ using System.Windows.Data;
 using UniPos.Core;
 using UniPos.Core.Entities;
 using UniPos.Core.Localization;
+using UniPos.Core.Pricing;
 
 namespace UniPos.Desktop.Converters;
 
-/// <summary>Currency symbol used by <see cref="MoneyConverter"/>; updated when settings load or change.</summary>
+/// <summary>
+/// How money is written on screen, from the store's settings (<see cref="Use"/> when they load or change).
+/// <see cref="Format"/> is dollars, for costs, reports and the drawer; <see cref="Shown"/> is for what the cashier and the
+/// customer see of a sale, and <see cref="Typed"/> for prices typed in.
+/// </summary>
 public static class CurrencyFormat
 {
-    public static string Symbol { get; set; } = "$";
+    public static string Symbol { get; private set; } = "$";
+
+    /// <summary>Sale amounts, in the currency the store shows them in.</summary>
+    public static SaleMoney Shown { get; private set; } = SaleMoney.For(new StoreSettings { LbpEnabled = false });
+
+    /// <summary>Prices, in the currency the store types them in.</summary>
+    public static TypedMoney Typed { get; private set; } = TypedMoney.For(new StoreSettings { LbpEnabled = false });
+
+    public static void Use(StoreSettings settings) =>
+        (Symbol, Shown, Typed) = (settings.CurrencySymbol, SaleMoney.For(settings), TypedMoney.For(settings));
+
+    /// <summary>After the label of a price to type in: " (LBP)" when prices are typed in pounds, nothing when in dollars.</summary>
+    public static string PriceSuffix => Typed.IsLbp ? $" ({Loc.T("Currency.Lbp")})" : "";
+
+    /// <summary>After the label of a cost next to it, which stays in dollars: " ($)" where prices are in pounds.</summary>
+    public static string CostSuffix => Typed.IsLbp ? $" ({Symbol})" : "";
+
+    /// <summary>After a label that always names the currency: " ($)" or " (LBP)".</summary>
+    public static string MarkSuffix => $" ({TypedMark})";
+
+    /// <summary>The currency of a box to type an amount in: "$" or "LBP".</summary>
+    public static string TypedMark => Typed.IsLbp ? Loc.T("Currency.Lbp") : Symbol;
+
     public static string Format(decimal value) => Money.Format(value, Symbol);
 
     /// <summary>"1,567,000 LBP" in the screen language.</summary>
@@ -32,11 +59,12 @@ public sealed class LbpConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
+/// <summary>Dollars. "minus" as parameter shows what is taken off ("-$2.00", and "$0.00" when nothing is).</summary>
 public sealed class MoneyConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
     {
-        decimal d => CurrencyFormat.Format(d),
+        decimal d => CurrencyFormat.Format(parameter is "minus" ? -d : d),
         double d => CurrencyFormat.Format((decimal)d),
         int i => CurrencyFormat.Format(i),
         null => "",
@@ -44,6 +72,40 @@ public sealed class MoneyConverter : IValueConverter
     };
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>A price, line or discount of a sale, in the currency the store shows sales in; "minus" as for dollars.</summary>
+public sealed class SaleMoneyConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is decimal d ? CurrencyFormat.Shown.Format(parameter is "minus" ? -d : d) : "";
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>An amount to pay, in the currency the store shows sales in (pounds rounded up to the notes there are).</summary>
+public sealed class SaleTotalConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is decimal d ? CurrencyFormat.Shown.Total(d) : "";
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>
+/// A price to type in, in the currency the store types prices in; the view model keeps dollars. With "show" as parameter it
+/// is only written, with its currency. Text that isn't a price marks the box, as for any other number.
+/// </summary>
+public sealed class TypedPriceConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is not decimal d ? "" : parameter is "show" ? CurrencyFormat.Typed.Format(d) : CurrencyFormat.Typed.Text(d);
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (string.IsNullOrWhiteSpace(value as string)) return Nullable.GetUnderlyingType(targetType) is not null ? null : DependencyProperty.UnsetValue;
+        return CurrencyFormat.Typed.TryParse((string)value!, out var usd) ? usd : DependencyProperty.UnsetValue;
+    }
 }
 
 /// <summary>Visible when every value is true.</summary>

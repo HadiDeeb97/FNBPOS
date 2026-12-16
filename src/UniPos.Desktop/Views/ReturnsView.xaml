@@ -46,7 +46,7 @@
                             </StackPanel>
                             <StackPanel>
                                 <TextBlock Text="{l:T Returns.TotalPaid}" Style="{StaticResource Caption}" />
-                                <TextBlock Text="{Binding Sale.Total, Converter={StaticResource Money}}" FontSize="15" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding TotalText}" FontSize="15" FontWeight="SemiBold" />
                             </StackPanel>
                         </UniformGrid>
                         <!-- The sale's note: at most a few lines high, scrolls for more; its text can be selected and copied (an address) -->
@@ -81,7 +81,7 @@
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="{l:T Returns.Sold}" Binding="{Binding Line.Quantity}" Width="Auto" MinWidth="65" IsReadOnly="True" ElementStyle="{StaticResource RightCell}" />
                                 <DataGridTextColumn Header="{l:T History.Returned}" Binding="{Binding Line.ReturnedQuantity}" Width="Auto" MinWidth="80" IsReadOnly="True" ElementStyle="{StaticResource RightCell}" />
-                                <DataGridTextColumn Header="{l:T Returns.PaidEach}" Binding="{Binding UnitRefund, Converter={StaticResource Money}}" Width="Auto" MinWidth="95" IsReadOnly="True" ElementStyle="{StaticResource RightCell}" />
+                                <DataGridTextColumn Header="{l:T Returns.PaidEach}" Binding="{Binding UnitRefundText}" Width="Auto" MinWidth="95" IsReadOnly="True" ElementStyle="{StaticResource RightCell}" />
                                 <DataGridTemplateColumn Header="{l:T Returns.ReturnQty}" Width="Auto" MinWidth="105">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
@@ -96,7 +96,7 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="{l:T Returns.Refund}" Binding="{Binding EstimatedRefund, Converter={StaticResource Money}}" Width="Auto" MinWidth="95" IsReadOnly="True" ElementStyle="{StaticResource StrongRightCell}" />
+                                <DataGridTextColumn Header="{l:T Returns.Refund}" Binding="{Binding EstimatedRefundText}" Width="Auto" MinWidth="95" IsReadOnly="True" ElementStyle="{StaticResource StrongRightCell}" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
@@ -140,11 +140,11 @@
                                                      IsChecked="{Binding RefundCashIn, Converter={StaticResource Equals}, ConverterParameter=Lbp}" />
                                     </StackPanel>
                                 </Border>
-                                <TextBlock Text="{l:T Returns.CashInHint}" Style="{StaticResource HintText}" />
+                                <TextBlock Text="{Binding CashInHint}" Style="{StaticResource HintText}" />
                             </StackPanel>
                             <Separator Margin="0,14" />
                             <DockPanel>
-                                <TextBlock Text="{Binding EstimatedRefund, Converter={StaticResource Money}}" DockPanel.Dock="Right" FontSize="28" FontWeight="Bold" />
+                                <TextBlock Text="{Binding EstimatedRefundText}" DockPanel.Dock="Right" FontSize="28" FontWeight="Bold" />
                                 <TextBlock Text="{l:T Returns.Refund}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                             </DockPanel>
                             <Button Content="{l:T Returns.Process}" Style="{StaticResource BigPayButton}" Margin="0,16,0,0" Command="{Binding ProcessCommand}" />

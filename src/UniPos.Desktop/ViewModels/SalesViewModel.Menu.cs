@@ -26,7 +26,7 @@ public sealed partial class SalesViewModel
     /// <summary>The payment window is open: the total the customer is paying stays as it is.</summary>
     private bool _paying;
 
-    private MenuPricing Pricing => new(Session.Features, _rules, IsOnline ? OrderType.Delivery : RegisterOrderType, _pricedAt);
+    private MenuPricing Pricing => new(Session.Features, _rules, IsOnline ? OrderType.Delivery : RegisterOrderType, _pricedAt, _settings.Current.PriceUnit);
 
     /// <summary>Reads the happy hours again, so a change made at another till counts here too. Keeps the old ones when offline.</summary>
     private async Task RefreshRulesAsync()

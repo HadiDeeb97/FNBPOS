@@ -254,6 +254,32 @@
                                     <ComboBox ItemsSource="{Binding LbpRoundings}" SelectedItem="{Binding Settings.LbpRounding}" ItemStringFormat="N0" />
                                 </StackPanel>
                             </UniformGrid>
+                            <UniformGrid Columns="2" IsEnabled="{Binding Settings.LbpEnabled}">
+                                <StackPanel Style="{StaticResource Cell}">
+                                    <TextBlock Text="{l:T Settings.PriceCurrency}" Style="{StaticResource Label}" TextWrapping="Wrap" />
+                                    <Border Style="{StaticResource SegmentGroup}" HorizontalAlignment="Left">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="PriceCurrency" Content="{l:T Enum.PriceCurrency.Usd}"
+                                                         IsChecked="{Binding Settings.PriceCurrency, Converter={StaticResource Equals}, ConverterParameter=Usd}" />
+                                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="PriceCurrency" Content="{l:T Enum.PriceCurrency.Lbp}"
+                                                         IsChecked="{Binding Settings.PriceCurrency, Converter={StaticResource Equals}, ConverterParameter=Lbp}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="{l:T Settings.PriceCurrencyHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Cell}">
+                                    <TextBlock Text="{l:T Settings.DisplayCurrency}" Style="{StaticResource Label}" TextWrapping="Wrap" />
+                                    <Border Style="{StaticResource SegmentGroup}" HorizontalAlignment="Left">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="DisplayCurrency" Content="{l:T Enum.PriceCurrency.Usd}"
+                                                         IsChecked="{Binding Settings.DisplayCurrency, Converter={StaticResource Equals}, ConverterParameter=Usd}" />
+                                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="DisplayCurrency" Content="{l:T Enum.PriceCurrency.Lbp}"
+                                                         IsChecked="{Binding Settings.DisplayCurrency, Converter={StaticResource Equals}, ConverterParameter=Lbp}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="{l:T Settings.DisplayCurrencyHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </UniformGrid>
                             <TextBlock Text="{l:T Settings.LbpHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>

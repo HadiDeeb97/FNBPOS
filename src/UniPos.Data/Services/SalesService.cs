@@ -66,7 +66,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             : OrderType.EatIn;
         var priced = order is not null
             ? order.Lines.Select(PricedLine.FromOrder).ToList()
-            : await Checkout.PriceAsync(db, request.Lines, features, orderType, Checkout.PricingTime(request.PricedAt, DateTime.Now), ct);
+            : await Checkout.PriceAsync(db, request.Lines, features, settings, orderType, Checkout.PricingTime(request.PricedAt, DateTime.Now), ct);
         // An order was checked as it was sent.
         var ageChecked = order is null && Checkout.CheckAge(features, settings, priced, request.AgeChecked);
         if (order?.Lines.FirstOrDefault(l => l.IsHeld) is { } held) throw new BusinessRuleException(Loc.T("Err.ItemsOnHold", held.ProductName));
@@ -87,8 +87,9 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         var (discountType, discountValue) = order is not null
             ? (order.CartDiscountType, order.CartDiscountValue)
             : (request.CartDiscountType, request.CartDiscountValue);
+        var unit = settings.PriceUnit;
         var totals = CartCalculator.Calculate(
-            priced.Select(l => l.ToInput()).ToList(), discountType, discountValue, settings.TaxRate, settings.PricesIncludeTax, servicePercent);
+            priced.Select(l => l.ToInput()).ToList(), discountType, discountValue, settings.TaxRate, settings.PricesIncludeTax, servicePercent, unit);
         await Checkout.EnforcePriceRulesAsync(db, user, request.ApprovedByUserId, totals, priced, settings, order?.ApprovedReductionPercent ?? 0, ct);
 
         // Payments.
@@ -107,8 +108,9 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             ServiceChargeTax = totals.ServiceChargeTax,
             ServiceChargeRemovedByUserId = serviceRemovedBy,
             TaxTotal = totals.TaxTotal,
-            Total = totals.Total + Money.Round(request.DeliveryFee),
-            DeliveryFee = Money.Round(request.DeliveryFee),
+            Total = unit.Round(totals.Total + request.DeliveryFee),
+            DeliveryFee = unit.Round(request.DeliveryFee),
+            PriceCurrency = unit.IsLbp ? PriceCurrency.Lbp : PriceCurrency.Usd,
             Channel = request.Channel,
             Courier = request.Channel == SalesChannel.InStore ? null : QueryHelpers.Clean(request.Courier),
             DeliveryReference = request.Channel == SalesChannel.InStore ? null : QueryHelpers.Clean(request.DeliveryReference)?.ToUpperInvariant(),
@@ -125,8 +127,10 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             AgeCheckedAt = ageChecked ? DateTime.Now : order?.AgeCheckedAt,
         };
         if (sale.CallName?.Length > 60) throw new BusinessRuleException(Loc.T("Err.CallNameLength"));
+        // In pounds the same dollars are another amount at another rate: never charged at one the till didn't show.
+        if (unit.IsLbp && request.ExchangeRate > 0) EnsureRate(settings, request.ExchangeRate);
         if (request.ExpectedTotal is { } shown && shown != sale.Total)
-            throw new BusinessRuleException(Loc.T("Err.TotalChanged", shown, sale.Total));
+            throw new BusinessRuleException(Loc.T("Err.TotalChanged", SaleMoney.For(settings).Total(shown), SaleMoney.For(settings).Total(sale.Total)));
         if (request.Parts is null) parts = [parts[0] with { Amount = sale.Total }];
         ApplyPayments(sale, parts, customer, settings, request.ExchangeRate);
 
@@ -217,7 +221,8 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
     internal static void ApplyPayments(
         Sale sale, IReadOnlyList<PaymentPart> parts, Customer? customer, StoreSettings settings, decimal shownRate)
     {
-        if (parts.Sum(p => p.Amount) != sale.Total || parts.Count > 1 && parts.Any(p => p.Amount <= 0))
+        var unit = settings.PriceUnit;
+        if (unit.Round(parts.Sum(p => p.Amount) - sale.Total) != 0 || parts.Count > 1 && parts.Any(p => p.Amount <= 0))
             throw new BusinessRuleException(Loc.T("Err.PartsDontAddUp"));
 
         sale.ExchangeRate = settings.ActiveLbpRate;
@@ -238,7 +243,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         // points than the customer has (two payments of $0.01 at 3 cents a point would take 2 points, not 1).
         if (pointsValue > 0 && customer is not null)
         {
-            var points = (int)Math.Ceiling(pointsValue / settings.LoyaltyPointValue);
+            var points = (int)Math.Ceiling((unit.IsLbp ? Money.Round(pointsValue) : pointsValue) / settings.LoyaltyPointValue);
             if (customer.LoyaltyPoints < points)
                 throw new BusinessRuleException(Loc.T("Err.CustomerPointsOnly", customer.LoyaltyPoints));
             customer.LoyaltyPoints -= points;
@@ -265,6 +270,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
         Sale sale, PaymentPart part, Customer? customer, StoreSettings settings, decimal shownRate)
     {
         var payments = part.Payments;
+        var unit = settings.PriceUnit;
         // One side of the cashier's split of the change is fixed, the other worked out.
         var giveLbp = part.GiveChangeUsd is null ? part.GiveChangeLbp : null;
         if (payments.Any(p => p.Amount < 0 || p.Tip < 0)) throw new BusinessRuleException(Loc.T("Err.PaymentNegative"));
@@ -272,8 +278,8 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             throw new BusinessRuleException(Loc.T("Err.TipNeedsCard"));
 
         var nonCash = payments.Where(p => !IsCash(p.Method) && p.Amount > 0).ToList();
-        var nonCashTotal = nonCash.Sum(p => Money.Round(p.Amount));
-        if (nonCashTotal > part.Amount)
+        var nonCashTotal = nonCash.Sum(p => unit.Round(p.Amount));
+        if (unit.Round(nonCashTotal - part.Amount) > 0)
             throw new BusinessRuleException(Loc.T("Err.NonCashExceeds"));
 
         var tender = new CashTender(
@@ -282,7 +288,7 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
             part.ChangeIn, part.GiveChangeUsd, giveLbp);
         if (tender.Lbp > 0 || tender.ChangeIn != ChangeCurrency.Usd || tender.HasSplit) EnsureRate(settings, shownRate);
 
-        var cashDue = part.Amount - nonCashTotal;
+        var cashDue = unit.Round(part.Amount - nonCashTotal);
         // Cash handed over when other payments already cover the sale would all be "change": refuse it rather than
         // record cash in and out of the drawer that never happened.
         if (cashDue <= 0 && (tender.Usd > 0 || tender.Lbp > 0))
@@ -295,14 +301,16 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
 
         foreach (var p in nonCash)
         {
-            var amount = Money.Round(p.Amount);
+            var amount = unit.Round(p.Amount);
             switch (p.Method)
             {
                 case PaymentMethod.StoreCredit:
                     if (customer is null) throw new BusinessRuleException(Loc.T("Err.CreditNeedsCustomer"));
-                    if (customer.StoreCredit < amount)
+                    if (!unit.Covers(customer.StoreCredit, amount))
                         throw new BusinessRuleException(Loc.T("Err.CustomerCreditOnly", customer.StoreCredit));
-                    customer.StoreCredit -= amount;
+                    customer.StoreCredit = Math.Max(0, customer.StoreCredit - amount);
+                    // Less than half a cent left is only what pounds didn't divide into: not credit to show or use.
+                    if (unit.IsLbp && Money.Round(customer.StoreCredit) == 0) customer.StoreCredit = 0;
                     break;
 
                 case PaymentMethod.LoyaltyPoints:
@@ -310,9 +318,9 @@ public class SalesService(IDbContextFactory<PosDbContext> factory)
                     if (settings.LoyaltyPointValue <= 0) throw new BusinessRuleException(Loc.T("Err.LoyaltyDisabled"));
                     break;
             }
-            sale.Payments.Add(new Payment { Method = p.Method, Amount = amount, Tip = Money.Round(p.Tip), Reference = QueryHelpers.Clean(p.Reference) });
+            sale.Payments.Add(new Payment { Method = p.Method, Amount = amount, Tip = unit.Round(p.Tip), Reference = QueryHelpers.Clean(p.Reference) });
         }
-        return (nonCash.Where(p => p.Method == PaymentMethod.LoyaltyPoints).Sum(p => Money.Round(p.Amount)), cash, tender);
+        return (nonCash.Where(p => p.Method == PaymentMethod.LoyaltyPoints).Sum(p => unit.Round(p.Amount)), cash, tender);
     }
 
     internal static bool IsCash(PaymentMethod method) => method is PaymentMethod.Cash or PaymentMethod.CashLbp;

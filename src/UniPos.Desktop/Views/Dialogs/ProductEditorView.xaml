@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="clr-namespace:UniPos.Desktop.Localization"
+             xmlns:conv="clr-namespace:UniPos.Desktop.Converters"
              xmlns:infra="clr-namespace:UniPos.Desktop.Infrastructure">
     <DockPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
@@ -57,11 +58,11 @@
                             <ColumnDefinition />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="{l:T Menu.Price}" Style="{StaticResource FieldLabel}" />
-                            <TextBox Text="{Binding Price, StringFormat=0.00}" />
+                            <TextBlock Style="{StaticResource FieldLabel}"><Run Text="{l:T Menu.Price}" /><Run Text="{x:Static conv:CurrencyFormat.PriceSuffix}" /></TextBlock>
+                            <TextBox infra:GroupDigits.IsEnabled="True" Text="{Binding Price, Converter={StaticResource TypedPrice}}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Visibility="{Binding IsCombo, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-                            <TextBlock Text="{l:T Menu.Cost}" Style="{StaticResource FieldLabel}" />
+                            <TextBlock Style="{StaticResource FieldLabel}"><Run Text="{l:T Menu.Cost}" /><Run Text="{x:Static conv:CurrencyFormat.CostSuffix}" /></TextBlock>
                             <TextBox Text="{Binding Cost, StringFormat=0.00}" IsReadOnly="{Binding CostFromRecipe}" />
                         </StackPanel>
                     </Grid>
@@ -73,12 +74,12 @@
                     <StackPanel Visibility="{Binding ShowTypePrices, Converter={StaticResource BoolToVis}}">
                         <UniformGrid Rows="1">
                             <StackPanel Margin="0,0,10,0" Visibility="{Binding ShowTakeawayPrice, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="{l:T Menu.TakeawayPrice}" Style="{StaticResource FieldLabel}" />
-                                <TextBox Text="{Binding TakeawayPrice, StringFormat=0.00, TargetNullValue=''}" />
+                                <TextBlock Style="{StaticResource FieldLabel}"><Run Text="{l:T Menu.TakeawayPrice}" /><Run Text="{x:Static conv:CurrencyFormat.PriceSuffix}" /></TextBlock>
+                                <TextBox infra:GroupDigits.IsEnabled="True" Text="{Binding TakeawayPrice, Converter={StaticResource TypedPrice}}" />
                             </StackPanel>
                             <StackPanel Visibility="{Binding ShowDeliveryPrice, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="{l:T Menu.DeliveryPrice}" Style="{StaticResource FieldLabel}" />
-                                <TextBox Text="{Binding DeliveryPrice, StringFormat=0.00, TargetNullValue=''}" />
+                                <TextBlock Style="{StaticResource FieldLabel}"><Run Text="{l:T Menu.DeliveryPrice}" /><Run Text="{x:Static conv:CurrencyFormat.PriceSuffix}" /></TextBlock>
+                                <TextBox infra:GroupDigits.IsEnabled="True" Text="{Binding DeliveryPrice, Converter={StaticResource TypedPrice}}" />
                             </StackPanel>
                         </UniformGrid>
                         <TextBlock Text="{l:T Menu.TypePricesHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
@@ -179,7 +180,7 @@
                                                     <DockPanel Margin="0,0,0,4">
                                                         <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" Width="30" Height="30" ToolTip="{l:T Common.Remove}"
                                                                 Command="{Binding DataContext.RemoveChoiceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
-                                                        <TextBox DockPanel.Dock="Right" Text="{Binding ExtraPrice, StringFormat=0.00}" Width="80" HorizontalContentAlignment="Right" Margin="6,0,4,0" ToolTip="{l:T Modifiers.ExtraPrice}" />
+                                                        <TextBox DockPanel.Dock="Right" infra:GroupDigits.IsEnabled="True" Text="{Binding ExtraPrice, Converter={StaticResource TypedPrice}}" Width="80" HorizontalContentAlignment="Right" Margin="6,0,4,0" ToolTip="{l:T Modifiers.ExtraPrice}" />
                                                         <TextBlock DockPanel.Dock="Right" Text="+" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
                                                         <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                     </DockPanel>

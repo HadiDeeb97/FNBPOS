@@ -1,8 +1,8 @@
-using System.Globalization;
 using UniPos.Core;
 using UniPos.Core.Entities;
 using UniPos.Core.Localization;
 using UniPos.Data.Services;
+using UniPos.Desktop.Converters;
 using UniPos.Desktop.Infrastructure;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -24,7 +24,7 @@ public sealed partial class OnlineSaleViewModel : DialogViewModelBase
         SelectedPartner = Find(courier ?? (isNew ? LocalPreferences.Current.LastCourier : null));
         Channel = isNew ? SalesChannel.WhatsApp : channel;
         var fee = isNew ? SelectedPartner?.DefaultFee ?? LocalPreferences.Current.LastDeliveryFee ?? 0 : deliveryFee;
-        DeliveryFeeText = fee == 0 ? "" : fee.ToString("0.##", CultureInfo.CurrentCulture);
+        DeliveryFeeText = FeeText(fee);
         Notes = notes;
         _ready = true;
     }
@@ -70,8 +70,10 @@ public sealed partial class OnlineSaleViewModel : DialogViewModelBase
         var samePartner = oldValue is not null && newValue is not null
                           && string.Equals(oldValue.Name, newValue.Name, StringComparison.OrdinalIgnoreCase);
         if (_ready && !samePartner && newValue?.DefaultFee is { } fee)
-            DeliveryFeeText = fee == 0 ? "" : fee.ToString("0.##", CultureInfo.CurrentCulture);
+            DeliveryFeeText = FeeText(fee);
     }
+
+    private static string FeeText(decimal fee) => fee == 0 ? "" : CurrencyFormat.Typed.Text(fee);
 
     [RelayCommand]
     private void ClearPartner() => SelectedPartner = null;
@@ -122,13 +124,12 @@ public sealed partial class OnlineSaleViewModel : DialogViewModelBase
     {
         decimal fee = 0;
         if (!string.IsNullOrWhiteSpace(DeliveryFeeText) &&
-            !(decimal.TryParse(DeliveryFeeText, NumberStyles.Number, CultureInfo.CurrentCulture, out fee) ||
-              decimal.TryParse(DeliveryFeeText, NumberStyles.Number, CultureInfo.InvariantCulture, out fee)) || fee < 0)
+            !CurrencyFormat.Typed.TryParse(DeliveryFeeText, out fee) || fee < 0)
         {
             Dialogs.Warning(Loc.T("OnlineSale.BadFee"));
             return;
         }
-        DeliveryFee = Money.Round(fee);
+        DeliveryFee = fee;
         Notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim();
         DeliveryReference = string.IsNullOrWhiteSpace(DeliveryReference) ? null : DeliveryReference.Trim().ToUpperInvariant();
         LocalPreferences.Current.LastDeliveryFee = DeliveryFee;

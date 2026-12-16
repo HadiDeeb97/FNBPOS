@@ -65,7 +65,12 @@ public class TimeRuleService(IDbContextFactory<PosDbContext> factory)
         }
         entity.Name = name;
         entity.Kind = rule.Kind;
-        entity.Value = rule.Kind == TimeRuleKind.OnlyThen ? 0 : Money.Round(rule.Value);
+        entity.Value = rule.Kind switch
+        {
+            TimeRuleKind.OnlyThen => 0,
+            TimeRuleKind.FixedPrice => (await SettingsService.ReadPriceUnitAsync(db, ct)).Round(rule.Value),
+            _ => Money.Round(rule.Value),
+        };
         entity.Days = rule.Days & WeekDays.All;
         entity.StartMinute = rule.StartMinute;
         entity.EndMinute = rule.EndMinute;

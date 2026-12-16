@@ -93,7 +93,7 @@ public class DeliveryService(IDbContextFactory<PosDbContext> factory)
             .Select(Row(db))
             .ToListAsync(ct);
         // "Still owed" leaves out orders fully refunded meanwhile (they owe nothing), as the balances do.
-        return paid is false ? rows.Where(r => r.Owed > 0).ToList() : rows;
+        return paid is false ? rows.Where(r => Money.Round(r.Owed) > 0).ToList() : rows;
     }
 
     /// <summary>
@@ -117,7 +117,7 @@ public class DeliveryService(IDbContextFactory<PosDbContext> factory)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         var rows = await DeliverySales(db).Where(s => s.DeliverySettlementId == null).Select(Row(db)).ToListAsync(ct);
-        return rows.Where(r => r.Owed > 0)
+        return rows.Where(r => Money.Round(r.Owed) > 0)
             .GroupBy(r => r.Courier ?? "", StringComparer.OrdinalIgnoreCase) // same as the database, which ignores case
             .Select(g => new CourierBalance(g.Key, g.Count(), g.Sum(r => r.Owed)))
             .OrderByDescending(b => b.Owed)
@@ -178,7 +178,7 @@ public class DeliveryService(IDbContextFactory<PosDbContext> factory)
         entity.Phone = QueryHelpers.Clean(partner.Phone);
         entity.Phone2 = QueryHelpers.Clean(partner.Phone2);
         entity.Address = QueryHelpers.Clean(partner.Address);
-        entity.DefaultFee = partner.DefaultFee is { } fee ? Money.Round(fee) : null;
+        entity.DefaultFee = partner.DefaultFee is { } fee ? (await SettingsService.ReadPriceUnitAsync(db, ct)).Round(fee) : null;
         entity.Notes = QueryHelpers.Clean(partner.Notes);
         entity.IsActive = partner.IsActive;
         await db.SaveChangesAsync(ct);

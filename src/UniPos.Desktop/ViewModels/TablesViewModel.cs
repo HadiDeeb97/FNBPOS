@@ -67,7 +67,7 @@ public sealed partial class TableTile : ObservableObject
 
     /// <summary>"45 min" since they sat down; "Free" otherwise.</summary>
     public string StatusText => !IsBusy ? Loc.T("Tables.Free") : Elapsed(DateTime.Now - Orders.Min(o => o.Order.OpenedAt));
-    public string TotalText => IsBusy ? CurrencyFormat.Format(Orders.Sum(o => o.Total)) : "";
+    public string TotalText => IsBusy ? CurrencyFormat.Shown.Total(Orders.Sum(o => o.Total)) : "";
     public string GuestsText => IsBusy && Orders.Select(o => o.Order.Guests).FirstOrDefault(g => g is not null) is { } n ? $"{n}/{Seats}" : "";
     public string ServerText => IsBusy ? Orders[0].Order.Server?.FullName ?? "" : "";
 

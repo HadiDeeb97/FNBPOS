@@ -39,7 +39,7 @@
   "Partners.Contact": "Contact person",
   "Partners.Deactivated": "It has orders, so it was set inactive instead of deleted.",
   "Partners.DefaultFee": "Usual fee",
-  "Partners.DefaultFeeLabel": "Usual delivery fee ($)",
+  "Partners.DefaultFeeLabel": "Usual delivery fee",
   "Partners.DeleteConfirm": "Delete {0}?",
   "Partners.Details": "Details",
   "Partners.Kind": "Type",

@@ -10,12 +10,12 @@ public static class PriceRules
     /// The biggest reduction from the shelf prices, in percent: the worst line or the whole cart, whichever is larger.
     /// Typed prices, line discounts and the cart discount all count; a price above the shelf price gives nothing away.
     /// </summary>
-    public static decimal ReductionPercent(IReadOnlyList<(decimal ShelfPrice, int Quantity)> lines, CartTotals totals)
+    public static decimal ReductionPercent(IReadOnlyList<(decimal ShelfPrice, int Quantity)> lines, CartTotals totals, MoneyUnit unit = default)
     {
         decimal worst = 0, shelfTotal = 0, soldTotal = 0;
         for (var i = 0; i < lines.Count; i++)
         {
-            var shelf = Money.Round(lines[i].ShelfPrice * lines[i].Quantity);
+            var shelf = unit.Round(lines[i].ShelfPrice * lines[i].Quantity);
             var sold = totals.Lines[i].Taxable;
             worst = Math.Max(worst, CartCalculator.DiscountPercent(shelf, Math.Max(0m, shelf - sold)));
             shelfTotal += shelf;

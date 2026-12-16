@@ -14,13 +14,16 @@ using UniPos.Core.Localization;
 
 namespace UniPos.Desktop.ViewModels;
 
-public sealed partial class ReturnLineViewModel(SaleLine line) : ObservableObject
+/// <param name="money">How the sale's amounts are written: at the rate it was made at.</param>
+public sealed partial class ReturnLineViewModel(SaleLine line, MoneyUnit unit, SaleMoney money) : ObservableObject
 {
     public SaleLine Line { get; } = line;
-    public decimal UnitRefund => Line.Quantity == 0 ? 0 : Money.Round(Line.LineTotal / Line.Quantity);
+    public decimal UnitRefund => Line.Quantity == 0 ? 0 : unit.Round(Line.LineTotal / Line.Quantity);
+    public string UnitRefundText => money.Format(UnitRefund);
+    public string EstimatedRefundText => money.Format(EstimatedRefund);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EstimatedRefund))]
+    [NotifyPropertyChangedFor(nameof(EstimatedRefund), nameof(EstimatedRefundText))]
     public partial int ReturnQuantity { get; set; }
 
     /// <summary>Back on the shelf: ticked for counted stock (a can of soda), not for something made to order.</summary>
@@ -61,7 +64,7 @@ public sealed partial class ReturnsViewModel(
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSale), nameof(CanRefundToCredit), nameof(IsOutsideWindow), nameof(WindowMessage),
-        nameof(PaidWith), nameof(CanRefundInCash), nameof(HasUnpaidDelivery))]
+        nameof(PaidWith), nameof(CanRefundInCash), nameof(HasUnpaidDelivery), nameof(TotalText), nameof(CashInHint))]
     public partial Sale? Sale { get; set; }
 
     /// <summary>Paid through a delivery company that hasn't paid the store yet: ask who has the money.</summary>
@@ -84,6 +87,9 @@ public sealed partial class ReturnsViewModel(
 
     public bool ShowLbp => settings.Current.ActiveLbpRate > 0;
 
+    /// <summary>At which rate pounds are paid out: today's, or the sale's own when its prices were in pounds.</summary>
+    public string CashInHint => Loc.T(Sale is { PriceUnit.IsLbp: true } ? "Returns.CashInHintLbp" : "Returns.CashInHint");
+
     private CashCurrency? RefundCurrency => RefundCashIn switch
     {
         RefundCashChoice.Usd => CashCurrency.Usd,
@@ -95,7 +101,13 @@ public sealed partial class ReturnsViewModel(
     public partial string? Reason { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EstimatedRefundText))]
     public partial decimal EstimatedRefund { get; private set; }
+
+    /// <summary>The sale's amounts, in the currency the store shows, at the rate the customer paid at.</summary>
+    private SaleMoney SaleAmounts => SaleMoney.For(settings.Current, Sale?.ExchangeRate ?? 0);
+    public string TotalText => Sale is null ? "" : SaleAmounts.Total(Sale.Total);
+    public string EstimatedRefundText => SaleAmounts.Format(EstimatedRefund);
 
     public bool HasSale => Sale is not null;
     public bool CanRefundToCredit => Sale?.CustomerId is not null;
@@ -105,7 +117,7 @@ public sealed partial class ReturnsViewModel(
 
     public string PaidWith => Sale is null ? "" : Loc.T("Returns.PaidWith", string.Join(", ", Sale.Payments
         .GroupBy(p => p.Method)
-        .Select(g => $"{Loc.EnumText(g.Key)} {Converters.CurrencyFormat.Format(g.Sum(p => p.Amount))}")));
+        .Select(g => $"{Loc.EnumText(g.Key)} {SaleAmounts.Format(g.Sum(p => p.Amount))}")));
 
     public bool IsOutsideWindow =>
         Sale is not null && settings.Current.ReturnWindowDays > 0 &&
@@ -168,7 +180,7 @@ public sealed partial class ReturnsViewModel(
         Sale = sale;
         foreach (var line in sale.Lines)
         {
-            var vm = new ReturnLineViewModel(line);
+            var vm = new ReturnLineViewModel(line, sale.PriceUnit, SaleMoney.For(settings.Current, sale.ExchangeRate));
             vm.PropertyChanged += OnLineChanged;
             Lines.Add(vm);
         }
@@ -250,8 +262,8 @@ public sealed partial class ReturnsViewModel(
             .OrderBy(g => g.Key)
             .Select(g => g.Key == RefundMethod.CashLbp
                 ? $"  {Loc.EnumText(g.Key)}: {Converters.CurrencyFormat.Lbp(plan.CashOutLbp)} ({Converters.CurrencyFormat.Format(g.Sum(s => s.Amount))})"
-                : $"  {Loc.EnumText(g.Key)}: {Converters.CurrencyFormat.Format(g.Sum(s => s.Amount))}");
-        if (!Dialogs.Confirm(Loc.T("Returns.Confirm", Converters.CurrencyFormat.Format(plan.Total), string.Join("\n", breakdown))))
+                : $"  {Loc.EnumText(g.Key)}: {(g.Key == RefundMethod.Cash ? Converters.CurrencyFormat.Format(g.Sum(s => s.Amount)) : SaleAmounts.Format(g.Sum(s => s.Amount)))}");
+        if (!Dialogs.Confirm(Loc.T("Returns.Confirm", SaleAmounts.Format(plan.Total), string.Join("\n", breakdown))))
             return;
 
         SaleReturn? result = null;

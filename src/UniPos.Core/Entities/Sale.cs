@@ -71,6 +71,12 @@ public class Sale : Entity
     /// <summary>LBP per dollar when the sale was made; 0 when LBP was not in use.</summary>
     public decimal ExchangeRate { get; set; }
 
+    /// <summary>The currency the store's prices were typed in when the sale was made.</summary>
+    public PriceCurrency PriceCurrency { get; set; }
+
+    /// <summary>What the sale's amounts are rounded to: a refund gives back whole pounds when the prices were in pounds.</summary>
+    public Pricing.MoneyUnit PriceUnit => new(PriceCurrency == PriceCurrency.Lbp ? ExchangeRate : 0);
+
     public int LoyaltyPointsEarned { get; set; }
     public int LoyaltyPointsRedeemed { get; set; }
 

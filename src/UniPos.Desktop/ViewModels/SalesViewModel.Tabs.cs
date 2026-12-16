@@ -40,7 +40,7 @@ public sealed partial class SalesViewModel
         OpenOrderRow? same = null;
         if (!await RunAsync(async () => same = (await _orders.GetOpenAsync(Session.TillId))
                 .FirstOrDefault(o => string.Equals(o.Order.Label, name, StringComparison.CurrentCultureIgnoreCase)))) return;
-        if (same is not null && Dialogs.Choose(Loc.T("Orders.SameName", same.Order.Label, CurrencyFormat.Format(same.Total)), Loc.T("Orders.NewTab"),
+        if (same is not null && Dialogs.Choose(Loc.T("Orders.SameName", same.Order.Label, CurrencyFormat.Shown.Total(same.Total)), Loc.T("Orders.NewTab"),
                 Loc.T("Orders.SameNameOpen"), Loc.T("Orders.SameNameNew")))
         {
             await OpenOrderAsync(same.Order.Id);

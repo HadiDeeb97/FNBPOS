@@ -89,14 +89,14 @@
                     <Button Style="{StaticResource SummaryBox}" Command="{Binding ShowOnlyCommand}" CommandParameter="{x:Static data:SaleListFilter.Voided}">
                         <StackPanel>
                             <TextBlock Text="{l:T History.SummaryVoided}" Style="{StaticResource Caption}" Foreground="{StaticResource DangerBrush}" />
-                            <TextBlock Text="{Binding Summary.VoidedTotal, Converter={StaticResource Money}, StringFormat='-{0}'}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}" />
+                            <TextBlock Text="{Binding Summary.VoidedTotal, Converter={StaticResource Money}, ConverterParameter=minus}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}" />
                             <TextBlock Text="{Binding Summary.VoidedCount, StringFormat={l:T History.SummaryCount}}" Style="{StaticResource MutedText}" />
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource SummaryBox}" Command="{Binding ShowOnlyCommand}" CommandParameter="{x:Static data:SaleListFilter.WithReturns}">
                         <StackPanel>
                             <TextBlock Text="{l:T History.SummaryReturns}" Style="{StaticResource Caption}" Foreground="{StaticResource WarningBrush}" />
-                            <TextBlock Text="{Binding Summary.Refunded, Converter={StaticResource Money}, StringFormat='-{0}'}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" />
+                            <TextBlock Text="{Binding Summary.Refunded, Converter={StaticResource Money}, ConverterParameter=minus}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" />
                             <TextBlock Text="{Binding Summary.ReturnedCount, StringFormat={l:T History.SummaryCount}}" Style="{StaticResource MutedText}" />
                         </StackPanel>
                     </Button>
@@ -133,7 +133,7 @@
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{l:T Common.Receipt}" Binding="{Binding ReceiptNumber}" Width="Auto" MinWidth="140" />
-                            <DataGridTextColumn Header="{l:T Common.Date}" Binding="{Binding CreatedAt, Converter={StaticResource DateText}}" Width="Auto" MinWidth="110" />
+                            <DataGridTextColumn Header="{l:T Common.Date}" Binding="{Binding CreatedAt, Converter={StaticResource DateText}}" Width="Auto" MinWidth="145" />
                             <DataGridTemplateColumn Header="{l:T History.Source}" Width="Auto" MinWidth="110" SortMemberPath="Channel">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -166,7 +166,7 @@
                             <DataGridTemplateColumn Header="{l:T History.ReturnedAmount}" Width="Auto" MinWidth="95" SortMemberPath="RefundedTotal">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding RefundedTotal, Converter={StaticResource Money}, StringFormat='-{0}'}" Foreground="{StaticResource WarningBrush}"
+                                        <TextBlock Text="{Binding RefundedTotal, Converter={StaticResource Money}, ConverterParameter=minus}" Foreground="{StaticResource WarningBrush}"
                                                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0"
                                                    Visibility="{Binding HasReturns, Converter={StaticResource BoolToVis}}" />
                                     </DataTemplate>
@@ -267,7 +267,7 @@
 
                         <StackPanel Grid.Row="2" Margin="0,12,0,0">
                             <DockPanel Margin="0,2"><TextBlock DockPanel.Dock="Right" Text="{Binding SelectedSale.Subtotal, Converter={StaticResource Money}}" /><TextBlock Text="{l:T Common.Subtotal}" Style="{StaticResource MutedText}" /></DockPanel>
-                            <DockPanel Margin="0,2"><TextBlock DockPanel.Dock="Right" Text="{Binding SelectedSale.DiscountTotal, Converter={StaticResource Money}, StringFormat='-{0}'}" /><TextBlock Text="{l:T Common.Discounts}" Style="{StaticResource MutedText}" /></DockPanel>
+                            <DockPanel Margin="0,2"><TextBlock DockPanel.Dock="Right" Text="{Binding SelectedSale.DiscountTotal, Converter={StaticResource Money}, ConverterParameter=minus}" /><TextBlock Text="{l:T Common.Discounts}" Style="{StaticResource MutedText}" /></DockPanel>
                             <DockPanel Margin="0,2" Visibility="{Binding SelectedSale.ServiceCharge, Converter={StaticResource HasValueToVis}}"><TextBlock DockPanel.Dock="Right" Text="{Binding SelectedSale.ServiceCharge, Converter={StaticResource Money}}" /><TextBlock Text="{l:T History.ServiceCharge}" Style="{StaticResource MutedText}" /></DockPanel>
                             <DockPanel Margin="0,2"><TextBlock DockPanel.Dock="Right" Text="{Binding SelectedSale.TaxTotal, Converter={StaticResource Money}}" /><TextBlock Text="{l:T Common.Tax}" Style="{StaticResource MutedText}" /></DockPanel>
                             <DockPanel Margin="0,2" Visibility="{Binding SelectedSale.DeliveryFee, Converter={StaticResource HasValueToVis}}"><TextBlock DockPanel.Dock="Right" Text="{Binding SelectedSale.DeliveryFee, Converter={StaticResource Money}}" /><TextBlock Text="{l:T History.DeliveryFee}" Style="{StaticResource MutedText}" /></DockPanel>

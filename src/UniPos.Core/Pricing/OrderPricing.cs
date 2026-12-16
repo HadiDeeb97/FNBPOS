@@ -23,15 +23,28 @@ public static class OrderPricing
         CartCalculator.Calculate(
             order.Lines.Select(l => new CartLineInput(l.UnitPrice, l.Quantity, l.DiscountType, l.DiscountValue)).ToList(),
             order.CartDiscountType, order.CartDiscountValue, settings.TaxRate, settings.PricesIncludeTax,
-            ServiceChargePercent(order, settings, features));
+            ServiceChargePercent(order, settings, features), settings.PriceUnit);
 
     /// <summary>
     /// <paramref name="total"/> in <paramref name="parts"/> equal parts, to the cent: the first ones carry the cents that
-    /// don't divide, so they always add up to the total.
+    /// don't divide, so they always add up to the total. Where prices are in pounds the parts are in steps of
+    /// <paramref name="lbpStep"/> (the smallest note), so people aren't each asked for a bit more than their share.
     /// </summary>
-    public static decimal[] SplitEvenly(decimal total, int parts)
+    public static decimal[] SplitEvenly(decimal total, int parts, MoneyUnit unit = default, int lbpStep = 1)
     {
         if (parts < 1) throw new ArgumentOutOfRangeException(nameof(parts));
+        if (unit.IsLbp)
+        {
+            var lbp = unit.ToLbp(total);
+            // Too little for a note each: to the pound then, rather than nothing for some.
+            var step = lbp >= (decimal)parts * lbpStep ? Math.Max(1, lbpStep) : 1;
+            var notes = Math.Floor(lbp / step);
+            var share = Math.Floor(notes / parts);
+            var more = notes - share * parts;
+            return Enumerable.Range(0, parts)
+                .Select(i => unit.FromLbp((share + (i < more ? 1 : 0)) * step + (i == parts - 1 ? lbp - notes * step : 0)))
+                .ToArray();
+        }
         var cents = (long)(Money.Round(total) * 100m);
         var each = cents / parts;
         var extra = cents % parts;
@@ -43,10 +56,10 @@ public static class OrderPricing
     /// (<paramref name="refundedItems"/>, this refund included, out of <paramref name="allItems"/>), less what earlier
     /// refunds gave back. Refunding everything gives all of it back, to the cent.
     /// </summary>
-    public static decimal ServiceRefund(decimal charged, decimal allItems, decimal refundedItems, decimal givenBack)
+    public static decimal ServiceRefund(decimal charged, decimal allItems, decimal refundedItems, decimal givenBack, MoneyUnit unit = default)
     {
         if (charged <= 0 || allItems <= 0) return 0m;
-        var due = refundedItems >= allItems ? charged : Money.Round(charged * refundedItems / allItems);
-        return Math.Max(0m, due - givenBack);
+        var due = unit.Round(refundedItems - allItems) >= 0 ? charged : unit.Round(charged * refundedItems / allItems);
+        return Math.Max(0m, unit.Round(due - givenBack));
     }
 }

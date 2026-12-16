@@ -15,7 +15,7 @@ public sealed partial class ComboItemChoice(ComboChoice choice, string? notServe
 {
     public ComboChoice Choice { get; } = choice;
     public string Name => Choice.Product!.Name;
-    public string PriceText => Choice.ExtraPrice == 0 ? "" : "+" + CurrencyFormat.Format(Choice.ExtraPrice);
+    public string PriceText => Choice.ExtraPrice == 0 ? "" : "+" + CurrencyFormat.Shown.Format(Choice.ExtraPrice);
     public bool CanPick { get; } = !choice.Product!.SoldOut && notServed is null;
     public string? SoldOutText { get; } = choice.Product!.SoldOut ? Loc.T("Menu.SoldOut") : notServed;
 
@@ -100,7 +100,7 @@ public sealed partial class ComboPickerViewModel : DialogViewModelBase
         // While something is missing: the combo with what was picked so far.
         var extras = Parts.SelectMany(p => p.Options).Where(o => o.IsPicked).Sum(o => o.Choice.ExtraPrice)
                      + Parts.SelectMany(p => p.Groups).SelectMany(g => g.Options).Where(o => o.IsPicked).Sum(o => o.Option.Price);
-        PriceText = CurrencyFormat.Format(_pricing.Price(_combo, extras).Price);
+        PriceText = CurrencyFormat.Shown.Format(_pricing.Price(_combo, extras).Price);
     }
 
     [RelayCommand(CanExecute = nameof(CanAdd))]

@@ -67,7 +67,7 @@
                             </StackPanel>
                             <StackPanel Grid.Column="2" Visibility="{Binding HasValue, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="{Binding ValueLabel}" Style="{StaticResource FieldLabel}" />
-                                <TextBox Text="{Binding Value, StringFormat=0.##}" HorizontalContentAlignment="Right" />
+                                <TextBox Text="{Binding ValueText}" HorizontalContentAlignment="Right" />
                             </StackPanel>
                         </Grid>
                         <TextBlock Text="{Binding KindHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" />

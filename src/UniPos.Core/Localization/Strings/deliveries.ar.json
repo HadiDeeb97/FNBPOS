@@ -39,7 +39,7 @@
   "Partners.Contact": "الشخص المسؤول",
   "Partners.Deactivated": "لديه طلبات، لذلك تم تعطيله بدلاً من حذفه.",
   "Partners.DefaultFee": "الرسم المعتاد",
-  "Partners.DefaultFeeLabel": "رسم التوصيل المعتاد ($)",
+  "Partners.DefaultFeeLabel": "رسم التوصيل المعتاد",
   "Partners.DeleteConfirm": "حذف {0}؟",
   "Partners.Details": "التفاصيل",
   "Partners.Kind": "النوع",

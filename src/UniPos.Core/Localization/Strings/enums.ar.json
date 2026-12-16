@@ -16,6 +16,8 @@
   "Enum.DiscountType.None": "بدون",
   "Enum.DiscountType.Percent": "نسبة مئوية",
   "Enum.PaymentMethod.Card": "بطاقة",
+  "Enum.PriceCurrency.Lbp": "الليرة (ل.ل.)",
+  "Enum.PriceCurrency.Usd": "الدولار ($)",
   "Enum.PaymentMethod.Cash": "نقداً",
   "Enum.PaymentMethod.CashLbp": "نقداً (ل.ل.)",
   "Enum.PaymentMethod.Delivery": "شركة التوصيل (دفع لاحق)",

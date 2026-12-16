@@ -1,6 +1,7 @@
 using UniPos.Core;
 using UniPos.Core.Entities;
 using UniPos.Core.Features;
+using UniPos.Core.Pricing;
 using UniPos.Core.Text;
 using Microsoft.EntityFrameworkCore;
 using UniPos.Core.Localization;
@@ -204,13 +205,14 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
                      ?? throw new BusinessRuleException(Loc.T("Err.ProductNotFound"));
         }
 
+        var unit = await SettingsService.ReadPriceUnitAsync(db, ct);
         entity.Name = name;
         entity.Description = QueryHelpers.Clean(product.Description);
         entity.CategoryId = product.CategoryId;
         entity.SupplierId = product.SupplierId;
-        entity.Price = Money.Round(product.Price);
-        entity.TakeawayPrice = product.TakeawayPrice is { } takeaway ? Money.Round(takeaway) : null;
-        entity.DeliveryPrice = product.DeliveryPrice is { } delivery ? Money.Round(delivery) : null;
+        entity.Price = unit.Round(product.Price);
+        entity.TakeawayPrice = product.TakeawayPrice is { } takeaway ? unit.Round(takeaway) : null;
+        entity.DeliveryPrice = product.DeliveryPrice is { } delivery ? unit.Round(delivery) : null;
         entity.SoldOut = product.SoldOut;
         entity.AgeRestricted = product.AgeRestricted;
         // A combo is made, costed and counted as the items picked in it.
@@ -239,7 +241,7 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
             throw new BusinessRuleException(Loc.T("Err.BarcodeUsed", barcode));
         entity.Barcode = barcode;
 
-        SetParts(db, entity, product.IsCombo ? product.ComboParts : []);
+        SetParts(db, entity, product.IsCombo ? product.ComboParts : [], unit);
 
         entity.ModifierGroups.Clear();
         foreach (var (link, order) in (product.IsCombo ? [] : product.ModifierGroups).Select((g, i) => (g, i)))
@@ -290,7 +292,7 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
     /// The parts as given. Parts and choices that stay keep their ids, so a combo waiting in a cart at another till still
     /// fits after its price or name was changed.
     /// </summary>
-    private static void SetParts(PosDbContext db, Product entity, IReadOnlyList<ComboPart> parts)
+    private static void SetParts(PosDbContext db, Product entity, IReadOnlyList<ComboPart> parts, MoneyUnit unit)
     {
         var keep = parts.Where(p => p.Id != 0).Select(p => p.Id).ToHashSet();
         foreach (var gone in entity.ComboParts.Where(p => !keep.Contains(p.Id)).ToList())
@@ -315,7 +317,7 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
             {
                 var choice = part.Choices.FirstOrDefault(c => c.ProductId == wanted.ProductId);
                 if (choice is null) part.Choices.Add(choice = new ComboChoice { ProductId = wanted.ProductId });
-                choice.ExtraPrice = Money.Round(wanted.ExtraPrice);
+                choice.ExtraPrice = unit.Round(wanted.ExtraPrice);
                 choice.SortOrder = at;
             }
         }
@@ -334,6 +336,9 @@ public class ProductService(IDbContextFactory<PosDbContext> factory)
         await using var db = await factory.CreateDbContextAsync(ct);
         if (await db.Products.AnyAsync(ct) || await db.Categories.AnyAsync(ct)) throw new BusinessRuleException(Loc.T("Err.MenuNotEmpty"));
         Seeding.SampleMenus.Add(db, venue);
+        // Its prices are in dollars: round ones in pounds where the store types pounds.
+        var settings = await db.Settings.AsNoTracking().OrderBy(s => s.Id).FirstOrDefaultAsync(ct) ?? new StoreSettings();
+        if (settings.PriceUnit.IsLbp) StorePrices.ChangeMenu(db, StorePrices.ToLbp(settings.PriceUnit, settings.LbpRounding));
         if (venue == Venue.Restaurant && !await db.DiningTables.AnyAsync(ct)) Seeding.SampleMenus.AddFloorPlan(db);
         await db.SaveChangesAsync(ct);
     }

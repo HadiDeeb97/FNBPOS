@@ -20,7 +20,7 @@
                     <DataGridTextColumn Header="{l:T Orders.OpenedCol}" Binding="{Binding Since}" Width="Auto" MinWidth="70" />
                     <DataGridTextColumn Header="{l:T Orders.ServerTitle}" Binding="{Binding Server}" Width="Auto" MinWidth="100" />
                     <DataGridTextColumn Header="{l:T Kitchen.Status}" Binding="{Binding Status}" Width="Auto" MinWidth="80" />
-                    <DataGridTextColumn Header="{l:T Orders.TotalCol}" Binding="{Binding Total, Converter={StaticResource Money}}" Width="Auto" MinWidth="85" ElementStyle="{StaticResource StrongRightCell}" />
+                    <DataGridTextColumn Header="{l:T Orders.TotalCol}" Binding="{Binding Total, Converter={StaticResource SaleTotal}}" Width="Auto" MinWidth="110" ElementStyle="{StaticResource StrongRightCell}" />
                 </DataGrid.Columns>
             </DataGrid>
             <TextBlock Text="{l:T Orders.None}" Style="{StaticResource MutedText}" HorizontalAlignment="Center" VerticalAlignment="Center"

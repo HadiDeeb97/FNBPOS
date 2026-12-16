@@ -161,6 +161,13 @@ public enum CashCurrency
     Lbp = 1,
 }
 
+/// <summary>The currency the store types its prices in, or shows them in.</summary>
+public enum PriceCurrency
+{
+    Usd = 0,
+    Lbp = 1,
+}
+
 /// <summary>How change is handed back when the customer paid more than the cash due.</summary>
 public enum ChangeCurrency
 {

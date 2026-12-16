@@ -43,7 +43,7 @@ public sealed partial class CustomerDisplayViewModel : ObservableObject
         sales.Items.CollectionChanged += OnCartChanged;
         sales.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(SalesViewModel.GrandTotal) or nameof(SalesViewModel.TotalLbp) or nameof(SalesViewModel.ShowLbp)
+            if (e.PropertyName is nameof(SalesViewModel.GrandTotal) or nameof(SalesViewModel.TotalText) or nameof(SalesViewModel.ShowLbp)
                 or nameof(SalesViewModel.RateText))
                 OnTotalsChanged();
         };
@@ -83,22 +83,23 @@ public sealed partial class CustomerDisplayViewModel : ObservableObject
 
     /// <summary>The payment window while it is open.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CashReceivedText), nameof(HasCashReceived), nameof(Total), nameof(TotalLbp), nameof(ShowLbp), nameof(RateText))]
+    [NotifyPropertyChangedFor(nameof(CashReceivedText), nameof(HasCashReceived), nameof(TotalText), nameof(OtherTotalText), nameof(NonCashPaidText), nameof(ShowLbp), nameof(RateText))]
     public partial PaymentViewModel? Payment { get; private set; }
 
     /// <summary>
-    /// The total, in dollars and pounds. While paying it is the payment window's own (taken when it opened), so a rate
+    /// The total, in the currency the store shows and in the other one under it. While paying it is the payment window's own (taken when it opened), so a rate
     /// changed at another till meanwhile can't show the customer two different pound amounts.
     /// </summary>
-    public decimal Total => Payment?.Total ?? Sales.GrandTotal;
-    public decimal TotalLbp => Payment is { LbpEnabled: true } p ? p.TotalLbp : Sales.TotalLbp;
+    public string TotalText => Payment?.TotalText ?? Sales.TotalText;
+    public string? OtherTotalText => Payment is { } p ? p.OtherTotalText : Sales.OtherTotalText;
+    public string NonCashPaidText => Payment?.NonCashPaidText ?? "";
     public bool ShowLbp => Payment?.LbpEnabled ?? Sales.ShowLbp;
     public string RateText => Payment?.RateText ?? Sales.RateText;
 
     private void OnTotalsChanged()
     {
-        OnPropertyChanged(nameof(Total));
-        OnPropertyChanged(nameof(TotalLbp));
+        OnPropertyChanged(nameof(TotalText));
+        OnPropertyChanged(nameof(OtherTotalText));
         OnPropertyChanged(nameof(ShowLbp));
         OnPropertyChanged(nameof(RateText));
     }
@@ -141,6 +142,7 @@ public sealed partial class CustomerDisplayViewModel : ObservableObject
 
     private void OnPaymentChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(PaymentViewModel.NonCashPaid)) OnPropertyChanged(nameof(NonCashPaidText));
         if (e.PropertyName is nameof(PaymentViewModel.TenderedUsd) or nameof(PaymentViewModel.TenderedLbp))
         {
             OnPropertyChanged(nameof(CashReceivedText));
