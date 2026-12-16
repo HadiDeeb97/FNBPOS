@@ -16,7 +16,7 @@
   "Err.SplitNothing": "Choose the items for the new bill.",
   "Err.TipNeedsCard": "A tip can only be added to a card payment.",
   "Err.TipsOff": "Card tips are switched off (Settings → Features).",
-  "Err.TotalChanged": "The total changed from {0:N2} to {1:N2} (prices, tax or service charge changed at another till). Check it and take the payment again.",
+  "Err.TotalChanged": "The total changed from {0} to {1} (prices, tax or service charge changed at another till). Check it and take the payment again.",
   "Err.VoidItemNeedsApproval": "Taking off an item that was already sent needs a manager.",
   "Err.VoidLastItem": "This is all that is left on the order. Cancel the order instead.",
   "Features.Hint.OpenOrders": "An order can stay open: add items over time, print the bill, split it, and take payment at the end. Every till sees the open orders.",

@@ -112,7 +112,7 @@ public partial class App : Application
         try
         {
             var settings = Services.GetRequiredService<SettingsService>();
-            settings.SettingsChanged += (_, _) => CurrencyFormat.Symbol = settings.Current.CurrencySymbol;
+            settings.SettingsChanged += (_, _) => CurrencyFormat.Use(settings.Current);
             await _host.StartAsync(); // starts the automatic backup worker
             if (!upgrading) BackUpInBackground();
 
@@ -158,7 +158,7 @@ public partial class App : Application
             try
             {
                 await Services.GetRequiredService<DatabaseInitializer>().InitializeAsync(seedDemo);
-                CurrencyFormat.Symbol = (await Services.GetRequiredService<SettingsService>().GetAsync()).CurrencySymbol;
+                CurrencyFormat.Use(await Services.GetRequiredService<SettingsService>().GetAsync());
                 try { await Branding.Instance.RefreshAsync(Services.GetRequiredService<BrandingService>()); }
                 catch { /* no logo is fine */ }
                 WatchLogoForShortcuts();

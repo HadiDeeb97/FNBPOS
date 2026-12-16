@@ -14,7 +14,7 @@ public sealed partial class OptionChoice(Modifier option, Action<OptionChoice> t
 {
     public Modifier Option { get; } = option;
     public string Name => Option.Name;
-    public string PriceText => Option.Price == 0 ? "" : "+" + CurrencyFormat.Format(Option.Price);
+    public string PriceText => Option.Price == 0 ? "" : "+" + CurrencyFormat.Shown.Format(Option.Price);
     public bool CanPick => !Option.SoldOut;
     public string? SoldOutText => Option.SoldOut ? Loc.T("Menu.SoldOut") : null;
 
@@ -109,7 +109,7 @@ public sealed partial class ModifierPickerViewModel : DialogViewModelBase
     private void Refresh()
     {
         Problem = ModifierRules.Problem(_product, PickedIds);
-        PriceText = CurrencyFormat.Format(_pricing.Price(_product, Picked).Price);
+        PriceText = CurrencyFormat.Shown.Format(_pricing.Price(_product, Picked).Price);
     }
 
     [RelayCommand(CanExecute = nameof(CanAdd))]

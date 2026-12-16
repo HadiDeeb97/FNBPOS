@@ -1,8 +1,8 @@
-using System.Globalization;
 using UniPos.Core;
 using UniPos.Core.Entities;
 using UniPos.Core.Localization;
 using UniPos.Data.Services;
+using UniPos.Desktop.Converters;
 using UniPos.Desktop.Infrastructure;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -54,7 +54,7 @@ public sealed partial class DeliveryPartnersViewModel(IDialogService dialogs, De
             Id = p.Id, Name = p.Name, Kind = p.Kind, ContactName = p.ContactName, Phone = p.Phone, Phone2 = p.Phone2,
             Address = p.Address, DefaultFee = p.DefaultFee, Notes = p.Notes, IsActive = p.IsActive,
         };
-        DefaultFeeText = p.DefaultFee is { } fee ? fee.ToString("0.##", CultureInfo.CurrentCulture) : "";
+        DefaultFeeText = p.DefaultFee is { } fee ? CurrencyFormat.Typed.Text(fee) : "";
     }
 
     private async Task LoadAsync(int? selectId = null)
@@ -82,8 +82,7 @@ public sealed partial class DeliveryPartnersViewModel(IDialogService dialogs, De
         decimal? fee = null;
         if (!string.IsNullOrWhiteSpace(DefaultFeeText))
         {
-            if (!(decimal.TryParse(DefaultFeeText, NumberStyles.Number, CultureInfo.CurrentCulture, out var parsed) ||
-                  decimal.TryParse(DefaultFeeText, NumberStyles.Number, CultureInfo.InvariantCulture, out parsed)) || parsed < 0)
+            if (!CurrencyFormat.Typed.TryParse(DefaultFeeText, out var parsed) || parsed < 0)
             {
                 Dialogs.Warning(Loc.T("OnlineSale.BadFee"));
                 return;

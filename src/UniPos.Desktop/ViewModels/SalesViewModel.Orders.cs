@@ -283,7 +283,7 @@ public sealed partial class SalesViewModel
     private async Task CancelOrderAsync()
     {
         if (IsBusy || ActiveOrder is not { } order) return;
-        if (!Dialogs.Confirm(Loc.T("Orders.CancelConfirm", order.Label, CurrencyFormat.Format(GrandTotal)), Loc.T("Orders.Cancel"))) return;
+        if (!Dialogs.Confirm(Loc.T("Orders.CancelConfirm", order.Label, CurrencyFormat.Shown.Total(GrandTotal)), Loc.T("Orders.Cancel"))) return;
         if (Dialogs.Prompt(Loc.T("Orders.Cancel"), Loc.T("Orders.CancelReason")) is not { } reason) return;
         int? manager = null;
         if (order.Lines.Any(l => !l.IsHeld) && !Approve(Permission.VoidSentItems, Loc.T("Err.VoidItemNeedsApproval"), out manager)) return;
@@ -415,7 +415,7 @@ public sealed partial class SalesViewModel
                 if (await _orders.GetAsync(order.Id) is { } rest) ShowOrder(rest);
             }) || bill is null) return;
         var total = OrderPricing.Totals(bill, _settings.Current, Session.Features).Total;
-        Dialogs.Toast(Loc.T("Orders.SplitDone", bill.Label, CurrencyFormat.Format(total)));
+        Dialogs.Toast(Loc.T("Orders.SplitDone", bill.Label, CurrencyFormat.Shown.Total(total)));
         await RefreshOpenOrdersAsync();
         FocusSearchRequested?.Invoke(this, EventArgs.Empty);
     }
@@ -469,7 +469,7 @@ public sealed partial class SalesViewModel
 
     private List<PaymentPart>? TakeParts(decimal total, int people, StoreSettings settings)
     {
-        var amounts = OrderPricing.SplitEvenly(total, people);
+        var amounts = OrderPricing.SplitEvenly(total, people, settings.PriceUnit, settings.LbpRounding);
         var parts = new List<PaymentPart>();
         decimal credit = 0, points = 0;
         while (parts.Count < people)
@@ -477,7 +477,7 @@ public sealed partial class SalesViewModel
             var i = parts.Count;
             var left = amounts.Skip(i + 1).Sum();
             var payment = new PaymentViewModel(Dialogs, amounts[i], Customer, settings, allowTips: Session.Features.Tips,
-                partText: Loc.T("Payment.PartCaption", i + 1, people, CurrencyFormat.Format(left)), usedCredit: credit, usedPoints: points);
+                partText: Loc.T("Payment.PartCaption", i + 1, people, SaleMoney.For(settings).Total(left)), usedCredit: credit, usedPoints: points);
             if (ShowPayment(payment))
             {
                 var part = payment.ToPart();
@@ -490,7 +490,7 @@ public sealed partial class SalesViewModel
             }
             if (i == 0) return null;
             // Money was already taken: never drop it because a window was closed by mistake.
-            if (Dialogs.Choose(Loc.T("Payment.PartsCancelled", i + 1, people, CurrencyFormat.Format(amounts.Take(i).Sum())), Loc.T("Payment.PartsTitle"),
+            if (Dialogs.Choose(Loc.T("Payment.PartsCancelled", i + 1, people, SaleMoney.For(settings).Total(amounts.Take(i).Sum())), Loc.T("Payment.PartsTitle"),
                     Loc.T("Payment.PartsStop"), Loc.T("Payment.PartsContinue")))
                 return null;
         }

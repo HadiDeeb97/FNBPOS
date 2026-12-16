@@ -56,6 +56,12 @@ public sealed record ReceiptDocument
     /// <summary>Delivery charge for an online order (already in <see cref="Total"/>).</summary>
     public decimal DeliveryFee { get; init; }
     public decimal Total { get; init; }
+    /// <summary>How amounts are written (dollars or pounds); null: in dollars, with <see cref="CurrencySymbol"/>.</summary>
+    public Pricing.SaleMoney? Money { get; init; }
+
+    /// <summary>The total as it is paid (pounds rounded to the notes there are); null: <see cref="Total"/> like any amount.</summary>
+    public string? TotalText { get; init; }
+
     /// <summary>Label of the total line; null = "TOTAL" in the receipt language.</summary>
     public string? TotalLabel { get; init; }
     public IReadOnlyList<ReceiptPayment> Payments { get; init; } = [];
@@ -71,6 +77,6 @@ public sealed record ReceiptDocument
     /// <summary>Language of the printed labels ("en" or "ar").</summary>
     public string Language { get; init; } = "en";
 
-    /// <summary>Optional second currency line under the total (e.g. the LBP amount at today's rate).</summary>
+    /// <summary>Optional second currency line under the total (e.g. the LBP amount at today's rate, or the dollars when the receipt is in LBP).</summary>
     public string? SecondaryTotal { get; init; }
 }

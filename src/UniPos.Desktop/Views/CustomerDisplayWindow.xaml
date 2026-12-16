@@ -120,12 +120,12 @@
                                     <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="26,12">
                                         <DockPanel>
                                             <StackPanel DockPanel.Dock="Right" MinWidth="130" Margin="16,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Total, Converter={StaticResource Money}}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                                <TextBlock Text="{Binding Total, Converter={StaticResource SaleMoney}}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Right" />
                                                 <TextBlock Text="{Binding DiscountDisplay}" FontSize="15" Foreground="{StaticResource SuccessBrush}" HorizontalAlignment="Right"
                                                            Visibility="{Binding DiscountDisplay, Converter={StaticResource HasValueToVis}}" />
                                             </StackPanel>
                                             <TextBlock DockPanel.Dock="Right" FontSize="18" Foreground="{StaticResource MutedTextBrush}" VerticalAlignment="Center" Margin="16,0,0,0">
-                                                <Run Text="{Binding Quantity, Mode=OneWay}" /><Run Text=" × " /><Run Text="{Binding UnitPrice, Converter={StaticResource Money}, Mode=OneWay}" />
+                                                <Run Text="{Binding Quantity, Mode=OneWay}" /><Run Text=" × " /><Run Text="{Binding UnitPrice, Converter={StaticResource SaleMoney}, Mode=OneWay}" />
                                             </TextBlock>
                                             <StackPanel VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding ProductName}" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
@@ -145,30 +145,30 @@
                     <Border Style="{StaticResource Panel}">
                         <StackPanel>
                             <DockPanel Margin="0,4">
-                                <TextBlock Text="{Binding Sales.Totals.Subtotal, Converter={StaticResource Money}}" Style="{StaticResource RowValue}" />
+                                <TextBlock Text="{Binding Sales.Totals.Subtotal, Converter={StaticResource SaleMoney}}" Style="{StaticResource RowValue}" />
                                 <TextBlock Text="{l:T Display.Subtotal}" Style="{StaticResource RowLabel}" />
                             </DockPanel>
                             <DockPanel Margin="0,4" Visibility="{Binding Sales.Totals.DiscountTotal, Converter={StaticResource HasValueToVis}}">
-                                <TextBlock Text="{Binding Sales.Totals.DiscountTotal, Converter={StaticResource Money}, StringFormat='-{0}'}" Style="{StaticResource RowValue}"
+                                <TextBlock Text="{Binding Sales.Totals.DiscountTotal, Converter={StaticResource SaleMoney}, ConverterParameter=minus}" Style="{StaticResource RowValue}"
                                            Foreground="{StaticResource SuccessBrush}" />
                                 <TextBlock Text="{l:T Display.Discount}" Style="{StaticResource RowLabel}" Foreground="{StaticResource SuccessBrush}" />
                             </DockPanel>
                             <DockPanel Margin="0,4" Visibility="{Binding Sales.Totals.ServiceCharge, Converter={StaticResource HasValueToVis}}">
-                                <TextBlock Text="{Binding Sales.Totals.ServiceCharge, Converter={StaticResource Money}}" Style="{StaticResource RowValue}" />
+                                <TextBlock Text="{Binding Sales.Totals.ServiceCharge, Converter={StaticResource SaleMoney}}" Style="{StaticResource RowValue}" />
                                 <TextBlock Text="{Binding Sales.ServiceChargeLabel}" Style="{StaticResource RowLabel}" />
                             </DockPanel>
                             <DockPanel Margin="0,4" Visibility="{Binding Sales.Totals.TaxTotal, Converter={StaticResource HasValueToVis}}">
-                                <TextBlock Text="{Binding Sales.Totals.TaxTotal, Converter={StaticResource Money}}" Style="{StaticResource RowValue}" />
+                                <TextBlock Text="{Binding Sales.Totals.TaxTotal, Converter={StaticResource SaleMoney}}" Style="{StaticResource RowValue}" />
                                 <TextBlock Text="{Binding Sales.TaxLabel}" Style="{StaticResource RowLabel}" />
                             </DockPanel>
                             <DockPanel Margin="0,4" Visibility="{Binding Sales.IsOnline, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="{Binding Sales.DeliveryFee, Converter={StaticResource Money}}" Style="{StaticResource RowValue}" />
+                                <TextBlock Text="{Binding Sales.DeliveryFee, Converter={StaticResource SaleMoney}}" Style="{StaticResource RowValue}" />
                                 <TextBlock Text="{l:T Display.Delivery}" Style="{StaticResource RowLabel}" />
                             </DockPanel>
                             <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10" />
                             <TextBlock Text="{l:T Display.Total}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource MutedTextBrush}" />
-                            <TextBlock Text="{Binding Total, Converter={StaticResource Money}}" FontSize="56" FontWeight="Bold" />
-                            <TextBlock Text="{Binding TotalLbp, Converter={StaticResource Lbp}}" FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}"
+                            <TextBlock Text="{Binding TotalText}" FontSize="56" FontWeight="Bold" />
+                            <TextBlock Text="{Binding OtherTotalText}" FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}"
                                        Visibility="{Binding ShowLbp, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
                     </Border>
@@ -181,7 +181,7 @@
                                 <TextBlock Text="{l:T Display.CashReceived}" Style="{StaticResource RowLabel}" />
                             </DockPanel>
                             <DockPanel Margin="0,4" Visibility="{Binding Payment.NonCashPaid, Converter={StaticResource HasValueToVis}}">
-                                <TextBlock Text="{Binding Payment.NonCashPaid, Converter={StaticResource Money}}" Style="{StaticResource RowValue}" />
+                                <TextBlock Text="{Binding NonCashPaidText}" Style="{StaticResource RowValue}" />
                                 <TextBlock Text="{l:T Display.OtherPaid}" Style="{StaticResource RowLabel}" />
                             </DockPanel>
                             <StackPanel Margin="0,8,0,0" Visibility="{Binding Payment.HasRemaining, Converter={StaticResource BoolToVis}}">

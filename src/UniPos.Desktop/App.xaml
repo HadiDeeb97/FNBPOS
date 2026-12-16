@@ -10,6 +10,9 @@
             </ResourceDictionary.MergedDictionaries>
             <conv:MoneyConverter x:Key="Money" />
             <conv:LbpConverter x:Key="Lbp" />
+            <conv:SaleMoneyConverter x:Key="SaleMoney" />
+            <conv:SaleTotalConverter x:Key="SaleTotal" />
+            <conv:TypedPriceConverter x:Key="TypedPrice" />
             <conv:AllEqualConverter x:Key="AllEqual" />
             <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
             <conv:AllTrueToVisibilityConverter x:Key="AllTrueToVis" />

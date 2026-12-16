@@ -63,7 +63,8 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         Session = session;
 
         Items.CollectionChanged += OnItemsChanged;
-        settings.SettingsChanged += (_, _) => Recalculate();
+        (_unit, _shown) = (settings.Current.PriceUnit, SaleMoney.For(settings.Current));
+        settings.SettingsChanged += (_, _) => OnStoreSettingsChanged();
         session.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(Session.CurrentUser))
@@ -159,7 +160,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     public string CartDiscountDisplay => CartDiscountType switch
     {
         DiscountType.Percent => Loc.T("Register.CartDiscountPercent", CartDiscountValue),
-        DiscountType.Amount => Loc.T("Register.CartDiscountAmount", CurrencyFormat.Format(CartDiscountValue)),
+        DiscountType.Amount => Loc.T("Register.CartDiscountAmount", CurrencyFormat.Shown.Format(CartDiscountValue)),
         _ => "",
     };
 
@@ -510,7 +511,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         if (Session.Can(Permission.OverrideDiscountLimit)) return true;
 
         var limit = _settings.Current.MaxCashierDiscountPercent;
-        var worst = PriceRules.ReductionPercent(Items.Select(i => (i.ShelfPrice, i.Quantity)).ToList(), Totals);
+        var worst = PriceRules.ReductionPercent(Items.Select(i => (i.ShelfPrice, i.Quantity)).ToList(), Totals, _settings.Current.PriceUnit);
         var overLimit = worst > Math.Max(limit, _approvedDiscountPercent);
         var belowCost = Items.Where(i => i.NeedsBelowCostApproval).ToList();
         if (!overLimit && belowCost.Count == 0) return true;
@@ -536,26 +537,27 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     {
         // Not for a line that left the cart (sold, held or cleared) while the typed price was on its way.
         if (sender is not CartItemViewModel item || IsBusy || !Items.Contains(item)) return;
-        var cleaned = text.Replace(CurrencyFormat.Symbol, "").Trim();
+        var cleaned = (CurrencyFormat.Symbol.Length == 0 ? text : text.Replace(CurrencyFormat.Symbol, "")).Trim();
+        var isPrice = CurrencyFormat.Typed.TryParse(cleaned, out var price) && price > 0;
 
-        // A barcode scanned while the price box had the keyboard: it's an item to add, not a price.
-        if (cleaned.Length >= 8 && cleaned.All(char.IsAsciiDigit))
+        // A barcode scanned while the price box had the keyboard: it's an item to add, not a price. (Eight digits can be
+        // a price in pounds, for an item that costs about that much.)
+        if (cleaned.Length >= 8 && cleaned.All(char.IsAsciiDigit) && !(CurrencyFormat.Typed.IsLbp && isPrice && price <= item.ShelfPrice * 10))
         {
             SearchText = cleaned;
             SearchCommand.Execute(null);
             FocusSearchRequested?.Invoke(this, EventArgs.Empty);
             return;
         }
-        if (!PriceRules.TryParsePrice(cleaned, out var price) || price <= 0)
+        if (!isPrice)
         {
             Dialogs.Warning(Loc.T("Register.InvalidPrice"));
             return;
         }
-        price = Money.Round(price);
         if (price == item.UnitPrice) return;
         // A slip of the finger (4500 for 45.00) is caught before it reaches the total.
         if (item.ShelfPrice > 0 && price > item.ShelfPrice * 10
-            && !Dialogs.Confirm(Loc.T("Register.PriceMuchHigher", CurrencyFormat.Format(price), CurrencyFormat.Format(item.ShelfPrice))))
+            && !Dialogs.Confirm(Loc.T("Register.PriceMuchHigher", CurrencyFormat.Typed.Format(price), CurrencyFormat.Typed.Format(item.ShelfPrice))))
             return;
 
         var old = item.UnitPrice;
@@ -605,7 +607,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
             Items.Select(i => new HeldCartLine(i.ProductId, i.Quantity, i.DiscountType, i.DiscountValue, i.PriceChanged ? i.UnitPrice : null, i.OptionIds, i.Note, i.Course,
                 i.IsCombo ? i.ComboPicks : null)).ToList(),
             CartDiscountType, CartDiscountValue, Customer?.Id, Channel, IsOnline ? DeliveryFee : 0, OrderNotes, IsOnline ? Courier : null, IsOnline ? DeliveryReference : null,
-            IsTakeaway ? OrderType.Takeaway : OrderType.EatIn, CallName, _serviceChargeRemovedBy);
+            IsTakeaway ? OrderType.Takeaway : OrderType.EatIn, CallName, _serviceChargeRemovedBy) { PriceLbpRate = _settings.Current.PriceUnit.LbpRate };
         await _sales.HoldAsync(label, Session.User.Id, cart);
         ResetSale();
         Dialogs.Toast(Loc.T("Register.Held", label));
@@ -635,6 +637,9 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         IsTakeaway = cart.OrderType == OrderType.Takeaway;
         await RefreshRulesAsync();
         RepriceCart();
+        // Held in pounds at another rate: the amounts typed then are still that many pounds.
+        var heldUnit = new MoneyUnit(cart.PriceLbpRate);
+        decimal Now(decimal amount) => _settings.Current.PriceUnit.Convert(amount, heldUnit);
         var missing = 0;
         foreach (var line in cart.Lines)
         {
@@ -656,16 +661,16 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
             }
             var item = NewItem(p, p.IsCombo ? [] : ModifierRules.Ordered(p, picked), parts, line.Quantity);
             item.DiscountType = line.DiscountType;
-            item.DiscountValue = line.DiscountValue;
-            if (line.UnitPrice is { } price) item.SetPrice(price);
+            item.DiscountValue = line.DiscountType == DiscountType.Amount ? Now(line.DiscountValue) : line.DiscountValue;
+            if (line.UnitPrice is { } price) item.SetPrice(Now(price));
             item.Note = line.Note;
             if (line.Course is { } course) item.Course = course;
             Items.Add(item);
         }
         CartDiscountType = cart.CartDiscountType;
-        CartDiscountValue = cart.CartDiscountValue;
+        CartDiscountValue = cart.CartDiscountType == DiscountType.Amount ? Now(cart.CartDiscountValue) : cart.CartDiscountValue;
         Customer = customer;
-        DeliveryFee = cart.DeliveryFee;
+        DeliveryFee = Now(cart.DeliveryFee);
         OrderNotes = cart.Notes;
         Courier = cart.Courier;
         DeliveryReference = cart.DeliveryReference;
@@ -695,13 +700,13 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
 
     /// <summary>In store, or the channel of an online order (WhatsApp, Instagram...).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsOnline), nameof(ShowOrderSource), nameof(ShowTakeaway), nameof(ShowOrderDetails), nameof(GrandTotal), nameof(TotalLbp))]
+    [NotifyPropertyChangedFor(nameof(IsOnline), nameof(ShowOrderSource), nameof(ShowTakeaway), nameof(ShowOrderDetails), nameof(GrandTotal), nameof(TotalText), nameof(OtherTotalText))]
     public partial SalesChannel Channel { get; set; } = SalesChannel.InStore;
 
     partial void OnChannelChanged(SalesChannel value) => OnPricingChanged(); // delivery prices, and no service charge
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(GrandTotal), nameof(TotalLbp))]
+    [NotifyPropertyChangedFor(nameof(GrandTotal), nameof(TotalText), nameof(OtherTotalText))]
     public partial decimal DeliveryFee { get; set; }
 
     /// <summary>
@@ -729,7 +734,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     public bool ShowOrderSource => (Session.Features.Delivery && !ShowOrderBanner && CanTakePayments) || IsOnline;
 
     /// <summary>Items plus the delivery fee of an online order.</summary>
-    public decimal GrandTotal => Totals.Total + (IsOnline ? DeliveryFee : 0);
+    public decimal GrandTotal => _settings.Current.PriceUnit.Round(Totals.Total + (IsOnline ? DeliveryFee : 0));
 
     /// <summary>Turns this sale into an online order, or edits its details.</summary>
     [RelayCommand]
@@ -779,9 +784,10 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
 
     // ---- Checkout ---------------------------------------------------------------------------
 
-    /// <summary>The total in Lebanese pounds at today's rate, under the dollar total.</summary>
+    /// <summary>The total in the currency the store shows, and at today's rate in the other one under it.</summary>
+    public string TotalText => CurrencyFormat.Shown.Total(GrandTotal);
+    public string? OtherTotalText => CurrencyFormat.Shown.OtherTotal(GrandTotal);
     public bool ShowLbp => _settings.Current.ActiveLbpRate > 0;
-    public decimal TotalLbp => Lbp.ToPay(GrandTotal, _settings.Current.ActiveLbpRate, _settings.Current.LbpRounding);
     public string RateText => Loc.T("Rate.Short", _settings.Current.LbpRate.ToString("N0"));
 
     /// <summary>Shown when this PC has a cash drawer on its receipt printer (Settings → Printers).</summary>
@@ -882,6 +888,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         _paying = true;
         try { parts = TakePayment(total, settings); }
         finally { _paying = false; }
+        if (_settings.Current.PriceUnit != _unit) OnStoreSettingsChanged(); // it changed while the window was open
         if (parts is null) return;
 
         Sale? sale = null;
@@ -1071,6 +1078,57 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         else if (e.PropertyName is nameof(CartItemViewModel.Course) or nameof(CartItemViewModel.HoldChoice)) UpdateHolds();
     }
 
+    /// <summary>What the amounts on the register are in, and how they are written: to see when the settings change them.</summary>
+    private MoneyUnit _unit;
+    private SaleMoney _shown;
+
+    /// <summary>
+    /// The settings were saved here, or a new rate or currency came from another till. Amounts typed in pounds stay the
+    /// same pounds at the new rate; the menu's prices are then read again.
+    /// </summary>
+    private void OnStoreSettingsChanged()
+    {
+        var (unit, shown) = (_settings.Current.PriceUnit, SaleMoney.For(_settings.Current));
+        // While the customer is paying nothing on the register moves: checkout refuses the old rate and it is shown again.
+        if (unit != _unit && !_paying)
+        {
+            var from = _unit;
+            _unit = unit;
+            decimal Now(decimal amount) => unit.Convert(amount, from);
+            foreach (var item in Items) item.ChangeAmounts(Now);
+            if (CartDiscountType == DiscountType.Amount) CartDiscountValue = Now(CartDiscountValue);
+            DeliveryFee = Now(DeliveryFee);
+            if (Session.IsSignedIn) _ = ReadPricesAgainAsync();
+        }
+        Recalculate();
+        if (shown == _shown) return;
+        _shown = shown;
+        foreach (var item in Items) item.RefreshTexts();
+        OnPropertyChanged(nameof(CartDiscountDisplay));
+        OnPropertyChanged(nameof(Totals));
+        OnPropertyChanged(nameof(DeliveryFee));
+        RepriceTiles();
+    }
+
+    /// <summary>The menu, the items in the cart and the open order shown, as they are priced now.</summary>
+    private async Task ReadPricesAgainAsync()
+    {
+        try
+        {
+            while (_paying || IsBusy) await Task.Delay(200);
+            await RefreshRulesAsync();
+            if (ActiveOrder is not null) await ReloadOrderAsync();
+            var products = (await _products.GetItemsAsync(Items.Where(i => !i.IsSent).Select(i => i.ProductId))).ToDictionary(p => p.Id);
+            foreach (var item in Items.Where(i => !i.IsSent)) UpdateItem(item, products.GetValueOrDefault(item.ProductId));
+            RepriceCart();
+            await LoadBrowseProductsAsync();
+        }
+        catch
+        {
+            // Offline for a moment: the menu is read again when the register is opened, and before payment.
+        }
+    }
+
     private bool _recalculating;
 
     private void Recalculate()
@@ -1083,7 +1141,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
             Totals = Items.Count == 0
                 ? CartTotals.Empty
                 : CartCalculator.Calculate(Items.Select(i => i.ToInput()).ToList(), CartDiscountType, CartDiscountValue, s.TaxRate, s.PricesIncludeTax,
-                    ServiceChargePercent);
+                    ServiceChargePercent, s.PriceUnit);
             for (var i = 0; i < Items.Count; i++) Items[i].Apply(Totals.Lines[i]);
             UpdateHolds();
             OnPropertyChanged(nameof(ItemCount));
@@ -1096,7 +1154,8 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
             OnPropertyChanged(nameof(TaxLabel));
             OnPropertyChanged(nameof(ShowLbp));
             OnPropertyChanged(nameof(GrandTotal));
-            OnPropertyChanged(nameof(TotalLbp));
+            OnPropertyChanged(nameof(TotalText));
+            OnPropertyChanged(nameof(OtherTotalText));
             OnPropertyChanged(nameof(RateText));
         }
         finally

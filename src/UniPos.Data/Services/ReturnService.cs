@@ -24,10 +24,17 @@ public class ReturnService(IDbContextFactory<PosDbContext> factory)
         var state = await LoadAsync(db, saleId, ct);
         var priced = PriceLines(state, requested);
         var service = ServiceRefund(state, priced);
-        var total = priced.Sum(l => l.Refund) + service.Refund;
+        var total = state.Sale.PriceUnit.Round(priced.Sum(l => l.Refund) + service.Refund);
         var shares = Shares(total, state, refundTo, cashCurrency, settings, customerPaidCourier);
-        return new RefundPlan(total, shares, settings.ActiveLbpRate, settings.LbpRounding) { ServiceCharge = service.Refund };
+        return new RefundPlan(total, shares, RefundRate(state.Sale, settings), settings.LbpRounding) { ServiceCharge = service.Refund };
     }
+
+    /// <summary>
+    /// Pounds per dollar a refund is paid at: today's rate, but when the prices were in pounds the customer gets back the
+    /// pounds that were paid. 0 when pounds are not in use.
+    /// </summary>
+    private static decimal RefundRate(Sale sale, StoreSettings settings) =>
+        settings.ActiveLbpRate > 0 && sale.PriceUnit.IsLbp ? sale.PriceUnit.LbpRate : settings.ActiveLbpRate;
 
     /// <summary>
     /// Allocates the refund; then the cash parts are paid in the chosen currency (dollars when LBP is off).
@@ -39,7 +46,7 @@ public class ReturnService(IDbContextFactory<PosDbContext> factory)
         decimal total, SaleState state, RefundDestination refundTo, CashCurrency? cashCurrency, StoreSettings settings,
         bool customerPaidCourier)
     {
-        var shares = RefundAllocator.Allocate(total, state.Remaining(), refundTo);
+        var shares = RefundAllocator.Allocate(total, state.Remaining(), refundTo, state.Sale.PriceUnit);
         if (state.Sale.DeliverySettlementId is not null || customerPaidCourier)
             shares = shares.Select(s => s.Method == RefundMethod.Delivery ? s with { Method = RefundMethod.Cash } : s).ToList();
         return RefundAllocator.InCurrency(shares, settings.ActiveLbpRate > 0 ? cashCurrency : CashCurrency.Usd);
@@ -75,10 +82,11 @@ public class ReturnService(IDbContextFactory<PosDbContext> factory)
 
         var priced = PriceLines(state, requested);
         var service = ServiceRefund(state, priced);
-        var total = priced.Sum(l => l.Refund) + service.Refund;
+        var total = sale.PriceUnit.Round(priced.Sum(l => l.Refund) + service.Refund);
+        var rate = RefundRate(sale, settings);
         var shares = Shares(total, state, request.RefundTo, request.CashCurrency, settings, request.CustomerPaidCourier);
         var paysLbp = shares.Any(s => s.Method == RefundMethod.CashLbp);
-        if (paysLbp) SalesService.EnsureRate(settings, request.ExchangeRate);
+        if (paysLbp && (rate <= 0 || !sale.PriceUnit.IsLbp)) SalesService.EnsureRate(settings, request.ExchangeRate);
 
         if (shares.Any(s => s.Method == RefundMethod.StoreCredit) && sale.Customer is null)
             throw new BusinessRuleException(Loc.T("Err.CreditRefundNeedsCustomer"));
@@ -101,13 +109,13 @@ public class ReturnService(IDbContextFactory<PosDbContext> factory)
             TotalRefund = total,
             ServiceChargeRefund = service.Refund,
             TaxRefund = priced.Sum(l => l.Tax) + service.Tax,
-            ExchangeRate = paysLbp ? settings.LbpRate : 0,
+            ExchangeRate = paysLbp ? rate : 0,
             Refunds = shares.Select(s => new SaleReturnRefund
             {
                 Source = s.Source,
                 Method = s.Method,
                 Amount = s.Amount,
-                AmountLbp = s.Method == RefundMethod.CashLbp ? Lbp.ToGive(s.Amount, settings.LbpRate, settings.LbpRounding) : 0,
+                AmountLbp = s.Method == RefundMethod.CashLbp ? Lbp.ToGive(s.Amount, rate, settings.LbpRounding) : 0,
             }).ToList(),
         };
 
@@ -170,7 +178,7 @@ public class ReturnService(IDbContextFactory<PosDbContext> factory)
     {
         /// <summary>What is left to refund on each tender of the sale.</summary>
         public Dictionary<PaymentMethod, decimal> Remaining() =>
-            Paid.ToDictionary(p => p.Key, p => p.Value - RefundedBefore.GetValueOrDefault(p.Key));
+            Paid.ToDictionary(p => p.Key, p => Sale.PriceUnit.Round(p.Value - RefundedBefore.GetValueOrDefault(p.Key)));
     }
 
     private sealed record PricedLine(SaleLine Line, ReturnLineRequest Request, decimal Refund, decimal Tax);
@@ -225,6 +233,7 @@ public class ReturnService(IDbContextFactory<PosDbContext> factory)
 
     private static List<PricedLine> PriceLines(SaleState state, IReadOnlyList<ReturnLineRequest> requested)
     {
+        var unit = state.Sale.PriceUnit;
         var priced = new List<PricedLine>();
         foreach (var req in requested)
         {
@@ -241,11 +250,12 @@ public class ReturnService(IDbContextFactory<PosDbContext> factory)
                 state.LineReturns.TryGetValue(line.Id, out var prev);
                 refund = line.LineTotal - prev.Refund - priced.Where(p => p.Line.Id == line.Id).Sum(p => p.Refund);
                 tax = line.TaxAmount - prev.Tax - priced.Where(p => p.Line.Id == line.Id).Sum(p => p.Tax);
+                (refund, tax) = (unit.Round(refund), unit.Round(tax));
             }
             else
             {
-                refund = Money.Round(line.LineTotal * req.Quantity / line.Quantity);
-                tax = Money.Round(line.TaxAmount * req.Quantity / line.Quantity);
+                refund = unit.Round(line.LineTotal * req.Quantity / line.Quantity);
+                tax = unit.Round(line.TaxAmount * req.Quantity / line.Quantity);
             }
             priced.Add(new PricedLine(line, req, refund, tax));
         }
@@ -258,10 +268,10 @@ public class ReturnService(IDbContextFactory<PosDbContext> factory)
         var sale = state.Sale;
         var charged = sale.ServiceChargePaid;
         var refund = OrderPricing.ServiceRefund(charged, sale.Lines.Sum(l => l.LineTotal),
-            state.LineReturns.Values.Sum(r => r.Refund) + priced.Sum(l => l.Refund), state.ServiceRefundedBefore);
+            state.LineReturns.Values.Sum(r => r.Refund) + priced.Sum(l => l.Refund), state.ServiceRefundedBefore, sale.PriceUnit);
         if (refund == 0) return (0, 0);
         // The tax on what went back so far, less the tax on what went back before: exact once all of it has.
-        decimal TaxOn(decimal part) => part >= charged ? sale.ServiceChargeTax : Money.Round(sale.ServiceChargeTax * part / charged);
+        decimal TaxOn(decimal part) => sale.PriceUnit.Round(part - charged) >= 0 ? sale.ServiceChargeTax : sale.PriceUnit.Round(sale.ServiceChargeTax * part / charged);
         return (refund, TaxOn(state.ServiceRefundedBefore + refund) - TaxOn(state.ServiceRefundedBefore));
     }
 

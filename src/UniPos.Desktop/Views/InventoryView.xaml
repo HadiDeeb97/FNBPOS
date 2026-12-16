@@ -77,7 +77,7 @@
                         <DataGridTextColumn Header="{l:T Menu.Code}" Binding="{Binding Sku}" Width="Auto" MinWidth="90" />
                         <DataGridTextColumn Header="{l:T Common.Barcode}" Binding="{Binding Barcode}" Width="Auto" MinWidth="120" />
                         <DataGridTextColumn Header="{l:T Common.Cost}" Binding="{Binding Cost, Converter={StaticResource Money}}" Width="Auto" MinWidth="85" ElementStyle="{StaticResource RightCell}" />
-                        <DataGridTextColumn Header="{l:T Common.Price}" Binding="{Binding Price, Converter={StaticResource Money}}" Width="Auto" MinWidth="85" ElementStyle="{StaticResource RightCell}" />
+                        <DataGridTextColumn Header="{l:T Common.Price}" Binding="{Binding Price, Converter={StaticResource TypedPrice}, ConverterParameter=show}" Width="Auto" MinWidth="85" ElementStyle="{StaticResource RightCell}" />
                         <DataGridTextColumn Header="{l:T Products.ReorderAt}" Binding="{Binding ReorderLevel}" Width="Auto" MinWidth="90" ElementStyle="{StaticResource RightCell}" />
                         <DataGridTextColumn Header="{l:T Inventory.OnHand}" Binding="{Binding StockQuantity}" Width="Auto" MinWidth="85" ElementStyle="{StaticResource StrongRightCell}" />
                     </DataGrid.Columns>

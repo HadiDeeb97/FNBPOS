@@ -8,7 +8,7 @@
             <StackPanel Orientation="Horizontal">
                 <RadioButton Style="{StaticResource SegmentButton}" Content="{l:T Discount.Percent}" GroupName="DiscType"
                              IsChecked="{Binding DiscountType, Converter={StaticResource Equals}, ConverterParameter=Percent}" />
-                <RadioButton Style="{StaticResource SegmentButton}" Content="{l:T Discount.Fixed}" GroupName="DiscType"
+                <RadioButton Style="{StaticResource SegmentButton}" Content="{Binding FixedLabel}" GroupName="DiscType"
                              IsChecked="{Binding DiscountType, Converter={StaticResource Equals}, ConverterParameter=Amount}" />
             </StackPanel>
         </Border>

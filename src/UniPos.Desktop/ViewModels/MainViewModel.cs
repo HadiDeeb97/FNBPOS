@@ -232,8 +232,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (_ticks % 4 != 0) return;
         try
         {
+            var rate = _settings.Current.LbpRate;
             if (await _settings.RefreshCurrencyAsync())
-                Dialogs.Toast(Loc.T("Rate.ChangedElsewhere", _settings.Current.LbpRate.ToString("N0")));
+                Dialogs.Toast(rate == _settings.Current.LbpRate
+                    ? Loc.T("Rate.CurrencyChangedElsewhere")
+                    : Loc.T("Rate.ChangedElsewhere", _settings.Current.LbpRate.ToString("N0")));
             await Branding.Instance.RefreshAsync(_branding, onlyIfChanged: true);
             var features = await _features.GetAsync(Session.TillId);
             if (!features.Equals(Session.Features)) Session.Features = features;

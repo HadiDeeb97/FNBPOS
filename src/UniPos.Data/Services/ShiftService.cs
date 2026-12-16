@@ -364,14 +364,16 @@ public class ShiftService(IDbContextFactory<PosDbContext> factory)
             .Where(d => d.ShiftId == shiftId)
             .Select(d => new { d.Method, d.Received, d.ReceivedLbp })
             .ToListAsync(ct);
+        // Dollars leave the drawer to the cent, also for a refund worked out in pounds.
+        var refundsUsd = returns.SelectMany(r => r.Refunds).Where(r => r.Method == RefundMethod.Cash).Sum(r => Money.Round(r.Amount));
         var deliveryCash = settlements.Where(d => d.Method == SettlementMethod.Cash).Sum(d => d.Received);
         var deliveryCashLbp = settlements.Where(d => d.Method == SettlementMethod.CashLbp).Sum(d => d.ReceivedLbp);
 
-        var expected = shift.OpeningFloat + cashSales + deliveryCash + payIns - payOuts - refunds.GetValueOrDefault(RefundMethod.Cash);
+        var expected = shift.OpeningFloat + cashSales + deliveryCash + payIns - payOuts - refundsUsd;
         var expectedLbp = shift.OpeningFloatLbp + cashSalesLbp + deliveryCashLbp + payInsLbp - payOutsLbp - refundsLbp;
 
         var isOpen = shift.Status == ShiftStatus.Open;
-        var cardTips = completed.Sum(s => s.TipTotal);
+        var cardTips = Money.Round(completed.Sum(s => s.TipTotal)); // paid out of the drawer in dollars
         var tipsPaidOut = shift.CashMovements.Where(m => m.IsTipPayout).Sum(m => m.Amount);
         var tipsToPayOut = isOpen ? Math.Max(0, Math.Min(expected, cardTips - tipsPaidOut)) : 0;
         var openList = isOpen ? await OpenOrdersAsync(db, shift.TillId, ct) : [];

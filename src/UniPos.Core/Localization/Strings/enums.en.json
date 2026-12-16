@@ -16,6 +16,8 @@
   "Enum.DiscountType.None": "None",
   "Enum.DiscountType.Percent": "Percent",
   "Enum.PaymentMethod.Card": "Card",
+  "Enum.PriceCurrency.Lbp": "Pounds (LBP)",
+  "Enum.PriceCurrency.Usd": "Dollars (USD)",
   "Enum.PaymentMethod.Cash": "Cash",
   "Enum.PaymentMethod.CashLbp": "Cash (LBP)",
   "Enum.PaymentMethod.Delivery": "Delivery company (pay later)",

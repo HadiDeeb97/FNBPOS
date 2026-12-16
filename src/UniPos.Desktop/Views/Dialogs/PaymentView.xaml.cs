@@ -1,4 +1,5 @@
 using System.Windows.Controls;
+using UniPos.Desktop.ViewModels.Dialogs;
 
 namespace UniPos.Desktop.Views.Dialogs;
 
@@ -9,8 +10,10 @@ public partial class PaymentView : UserControl
         InitializeComponent();
         Loaded += (_, _) =>
         {
-            UsdBox.Focus();
-            UsdBox.SelectAll();
+            // The currency the store works in first; the other box is one Tab away.
+            var box = DataContext is PaymentViewModel { Shown.InLbp: true } ? LbpBox : UsdBox;
+            box.Focus();
+            box.SelectAll();
         };
     }
 }

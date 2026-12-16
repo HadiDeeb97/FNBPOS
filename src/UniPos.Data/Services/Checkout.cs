@@ -82,7 +82,7 @@ internal static class Checkout
     /// then, or asked for with options it doesn't offer.
     /// </summary>
     public static async Task<List<PricedLine>> PriceAsync(PosDbContext db, IReadOnlyList<CheckoutLine> lines, FeatureSet features,
-        OrderType orderType, DateTime at, CancellationToken ct)
+        StoreSettings settings, OrderType orderType, DateTime at, CancellationToken ct)
     {
         if (lines.Any(l => l.Quantity <= 0)) throw new BusinessRuleException(Loc.T("Err.QtyAtLeastOne"));
         if (lines.Any(l => l.Note?.Trim().Length > 200)) throw new BusinessRuleException(Loc.T("Err.LineNoteLength"));
@@ -94,7 +94,7 @@ internal static class Checkout
             .ToDictionaryAsync(p => p.Id, ct);
         var combos = products.Values.Where(p => p.IsCombo).Select(p => p.Id).ToList();
         if (combos.Count > 0) await ProductService.PartsOf(db, combos).LoadAsync(ct); // attached to the combos above
-        var pricing = new MenuPricing(features, features.HappyHour ? await TimeRuleService.ReadActiveAsync(db, ct) : [], orderType, at);
+        var pricing = new MenuPricing(features, features.HappyHour ? await TimeRuleService.ReadActiveAsync(db, ct) : [], orderType, at, settings.PriceUnit);
 
         var priced = new List<PricedLine>();
         foreach (var line in lines)
@@ -106,12 +106,12 @@ internal static class Checkout
             CheckServed(pricing, p);
             if (p.IsCombo)
             {
-                priced.Add(PriceCombo(pricing, p, line));
+                priced.Add(PriceCombo(pricing, p, line, settings.PriceUnit));
                 continue;
             }
             if (ModifierRules.Problem(p, line.PickedOptions) is { } problem) throw new BusinessRuleException(problem);
-            // The price charged: the menu price, or one typed at the till (to the cent, and more than nothing).
-            var typed = line.UnitPrice is { } price ? CheckPrice(price) : (decimal?)null;
+            // The price charged: the menu price, or one typed at the till (to the cent or the pound, and more than nothing).
+            var typed = line.UnitPrice is { } price ? CheckPrice(price, settings.PriceUnit) : (decimal?)null;
 
             var options = ModifierRules.Ordered(p, line.PickedOptions);
             var menu = pricing.Price(p, options);
@@ -127,13 +127,13 @@ internal static class Checkout
         return priced;
     }
 
-    private static PricedLine PriceCombo(MenuPricing pricing, Product combo, CheckoutLine line)
+    private static PricedLine PriceCombo(MenuPricing pricing, Product combo, CheckoutLine line, MoneyUnit unit)
     {
         if (ComboRules.Problem(combo, line.PickedParts) is { } problem) throw new BusinessRuleException(problem);
         var parts = ComboRules.Resolve(combo, line.PickedParts);
         foreach (var part in parts) CheckServed(pricing, part.Product);
 
-        var typed = line.UnitPrice is { } price ? CheckPrice(price) : (decimal?)null;
+        var typed = line.UnitPrice is { } price ? CheckPrice(price, unit) : (decimal?)null;
         var menu = pricing.Price(combo, parts);
         var text = ComboRules.Describe(parts);
         return new PricedLine(
@@ -160,8 +160,8 @@ internal static class Checkout
         return confirmed ? true : throw new AgeCheckNeededException(Loc.T("Err.AgeCheckNeeded", restricted.Name, settings.MinimumAge));
     }
 
-    public static decimal CheckPrice(decimal typed) =>
-        Money.Round(typed) is var price && price > 0 ? price : throw new BusinessRuleException(Loc.T("Err.PriceMustBePositive"));
+    public static decimal CheckPrice(decimal typed, MoneyUnit unit) =>
+        unit.Round(typed) is var price && price > 0 ? price : throw new BusinessRuleException(Loc.T("Err.PriceMustBePositive"));
 
     /// <param name="ReductionPercent">The biggest reduction from the menu prices.</param>
     /// <param name="ManagerApproved">A manager sold it, or approved it now (nothing to approve: false).</param>
@@ -175,7 +175,7 @@ internal static class Checkout
     public static async Task<Approval> EnforcePriceRulesAsync(PosDbContext db, User user, int? approverId, CartTotals totals,
         IReadOnlyList<PricedLine> lines, StoreSettings settings, decimal approvedPercent, CancellationToken ct)
     {
-        var reduction = PriceRules.ReductionPercent(lines.Select(l => (l.MenuPrice, l.Quantity)).ToList(), totals);
+        var reduction = PriceRules.ReductionPercent(lines.Select(l => (l.MenuPrice, l.Quantity)).ToList(), totals, settings.PriceUnit);
         var belowCost = lines
             .Where((l, i) => PriceRules.IsBelowCost(totals.Lines[i], l.Quantity, l.Cost)
                              && !PriceRules.IsSetPrice(l.IsDeal, l.MenuPrice, l.Charged, totals.Lines[i])

@@ -41,7 +41,7 @@
                         <DataGridTextColumn Header="{l:T Common.Product}" Binding="{Binding Product.Name}" Width="2*" MinWidth="160" FontWeight="SemiBold" />
                         <DataGridTextColumn Header="{l:T Common.Category}" Binding="{Binding Product.Category.Name}" Width="*" MinWidth="130" />
                         <DataGridTextColumn Header="{l:T Menu.Code}" Binding="{Binding Product.Sku}" Width="Auto" MinWidth="70" />
-                        <DataGridTextColumn Header="{l:T Common.Price}" Binding="{Binding PriceText}" Width="Auto" MinWidth="90" ElementStyle="{StaticResource RightCell}" />
+                        <DataGridTextColumn Header="{l:T Common.Price}" Binding="{Binding PriceText}" Width="Auto" MinWidth="105" ElementStyle="{StaticResource RightCell}" />
                         <DataGridTextColumn Header="{l:T Menu.OptionsColumn}" Binding="{Binding OptionsText}" Width="2*" MinWidth="160" />
                         <DataGridTemplateColumn Header="{l:T Common.Stock}" Width="Auto" MinWidth="80">
                             <DataGridTemplateColumn.CellTemplate>

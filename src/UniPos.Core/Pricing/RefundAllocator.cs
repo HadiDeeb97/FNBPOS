@@ -20,18 +20,19 @@ public static class RefundAllocator
     /// <param name="refund">Amount being refunded now.</param>
     /// <param name="remaining">For each tender of the sale, what was paid minus what earlier returns already refunded from it.</param>
     /// <param name="destination">What the cashier chose for the cash, card and wallet parts.</param>
+    /// <param name="unit">What the sale's amounts are rounded to.</param>
     public static IReadOnlyList<RefundShare> Allocate(
-        decimal refund, IReadOnlyDictionary<PaymentMethod, decimal> remaining, RefundDestination destination)
+        decimal refund, IReadOnlyDictionary<PaymentMethod, decimal> remaining, RefundDestination destination, MoneyUnit unit = default)
     {
         if (refund <= 0) return [];
 
         // Proportional to what is left on each tender, so a partial return of a split payment
         // refunds each tender in the same ratio and the last return refunds exactly what remains.
         var tenders = remaining.Where(t => t.Value > 0).OrderBy(t => t.Key).ToList();
-        if (refund > tenders.Sum(t => t.Value))
+        if (unit.Round(refund - tenders.Sum(t => t.Value)) > 0)
             throw new BusinessRuleException(Loc.T("Err.RefundTooMuch"));
 
-        var amounts = CartCalculator.Allocate(refund, tenders.Select(t => t.Value).ToList());
+        var amounts = CartCalculator.Allocate(refund, tenders.Select(t => t.Value).ToList(), unit);
         return tenders
             .Select((t, i) => new RefundShare(t.Key, MethodFor(t.Key, destination), amounts[i]))
             .Where(s => s.Amount > 0)

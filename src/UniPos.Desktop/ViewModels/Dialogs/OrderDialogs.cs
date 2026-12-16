@@ -112,7 +112,7 @@ public sealed partial class SplitLineViewModel(OrderLine line, decimal total) : 
     [NotifyPropertyChangedFor(nameof(MovedTotal))]
     public partial int Moved { get; set; }
 
-    public decimal MovedTotal => Money.Round(Total * Moved / OnOrder);
+    public decimal MovedTotal => CurrencyFormat.Typed.Unit.Round(Total * Moved / OnOrder);
 
     [RelayCommand]
     private void More() => Moved = Math.Min(OnOrder, Moved + 1);
@@ -138,7 +138,7 @@ public sealed partial class SplitBillViewModel : DialogViewModelBase
 
     public IReadOnlyList<SplitLineViewModel> Lines { get; }
 
-    public string NewTotalText => Loc.T("Orders.SplitNewTotal", CurrencyFormat.Format(Lines.Sum(l => l.MovedTotal)));
+    public string NewTotalText => Loc.T("Orders.SplitNewTotal", CurrencyFormat.Shown.Format(Lines.Sum(l => l.MovedTotal)));
 
     public IReadOnlyList<SplitItem> Chosen => Lines.Where(l => l.Moved > 0).Select(l => new SplitItem(l.LineId, l.Moved)).ToList();
 

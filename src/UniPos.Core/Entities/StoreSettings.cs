@@ -76,14 +76,29 @@ public class StoreSettings : Entity
     /// <summary>Lebanese pounds per dollar. Changed with its own permission and logged in <see cref="ExchangeRateChange"/>.</summary>
     public decimal LbpRate { get; set; } = 89_500m;
 
-    /// <summary>LBP amounts are rounded to this step (e.g. 1,000 or 5,000): up when collecting, down when paying out.</summary>
+    /// <summary>LBP amounts are rounded to this step (e.g. 1,000 or 5,000): up when collecting, to the nearest when paying out.</summary>
     public int LbpRounding { get; set; } = 1_000;
+
+    /// <summary>
+    /// The currency prices are typed in (menu, options, deals, a price typed at the till). Amounts are kept in dollars either
+    /// way; typed in pounds they stand for whole pounds, which stay the same when the rate changes.
+    /// </summary>
+    public PriceCurrency PriceCurrency { get; set; }
+
+    /// <summary>The currency prices and totals are shown in: register, payment, customer display, receipt and bill.</summary>
+    public PriceCurrency DisplayCurrency { get; set; }
 
     /// <summary>A copy for an edit screen, so unsaved changes don't leak into the rest of the app.</summary>
     public StoreSettings Clone() => (StoreSettings)MemberwiseClone();
 
     /// <summary>Rate to use for LBP right now, or 0 when LBP is off.</summary>
     public decimal ActiveLbpRate => LbpEnabled && LbpRate > 0 ? LbpRate : 0;
+
+    /// <summary>What prices and sale amounts are rounded to: whole pounds where prices are typed in pounds, else cents.</summary>
+    public Pricing.MoneyUnit PriceUnit => new(PriceCurrency == PriceCurrency.Lbp ? ActiveLbpRate : 0);
+
+    /// <summary>Pounds are the main currency shown to the cashier and the customer.</summary>
+    public bool ShowsLbp => DisplayCurrency == PriceCurrency.Lbp && ActiveLbpRate > 0;
 }
 
 /// <summary>History of exchange-rate changes: who changed it, when, from what to what.</summary>

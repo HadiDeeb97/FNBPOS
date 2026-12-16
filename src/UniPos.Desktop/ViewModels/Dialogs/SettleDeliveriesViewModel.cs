@@ -62,7 +62,7 @@ public sealed partial class SettleDeliveriesViewModel : DialogViewModelBase
         {
             if (!TryParse(out var amount)) return "";
             var usd = IsLbp && Rate > 0 ? Money.Round(amount / Rate) : amount;
-            var diff = usd - Expected;
+            var diff = Money.Round(usd - Expected);
             return diff switch
             {
                 < 0 => Loc.T("Deliveries.Short", CurrencyFormat.Format(-diff)),

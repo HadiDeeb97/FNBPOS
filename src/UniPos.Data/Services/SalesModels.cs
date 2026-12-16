@@ -140,7 +140,11 @@ public sealed record HeldCart(
     string? DeliveryReference = null,
     OrderType OrderType = OrderType.EatIn,
     string? CallName = null,
-    int? ServiceChargeRemovedBy = null);
+    int? ServiceChargeRemovedBy = null)
+{
+    /// <summary>LBP per dollar its amounts were whole pounds at, when the store typed its prices in pounds; 0 otherwise.</summary>
+    public decimal PriceLbpRate { get; init; }
+}
 
 public sealed record ReturnLineRequest(int SaleLineId, int Quantity, bool Restock = true);
 
@@ -177,7 +181,7 @@ public sealed record RefundPlan(decimal Total, IReadOnlyList<RefundShare> Shares
     public decimal ServiceCharge { get; init; }
 
     /// <summary>Dollars paid out of the drawer.</summary>
-    public decimal CashOut => Shares.Where(s => s.Method == RefundMethod.Cash).Sum(s => s.Amount);
+    public decimal CashOut => Shares.Where(s => s.Method == RefundMethod.Cash).Sum(s => Money.Round(s.Amount));
 
     /// <summary>Taken off what the delivery company owes (its money never reached the store).</summary>
     public decimal OffDelivery => Shares.Where(s => s.Method == RefundMethod.Delivery).Sum(s => s.Amount);

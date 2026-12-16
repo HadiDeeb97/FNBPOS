@@ -14,7 +14,7 @@ public static class ReceiptFormatter
     {
         width = Math.Clamp(width, 24, 80);
         var lines = new List<string>();
-        string M(decimal v) => Money.Format(v, doc.CurrencySymbol);
+        string M(decimal v) => doc.Money?.Format(v, doc.Language) ?? Money.Format(v, doc.CurrencySymbol);
         string R(string key) => Loc.Get(doc.Language, key);
         var rule = new string('-', width);
 
@@ -65,12 +65,12 @@ public static class ReceiptFormatter
         lines.Add(Pair(taxLabel, M(doc.Tax), width));
         if (doc.DeliveryFee != 0) lines.Add(Pair(R("Receipt.Delivery"), M(doc.DeliveryFee), width));
         lines.Add(new string('=', width));
-        lines.Add(Pair(doc.TotalLabel ?? R("Receipt.Total"), M(doc.Total), width));
+        lines.Add(Pair(doc.TotalLabel ?? R("Receipt.Total"), doc.TotalText ?? M(doc.Total), width));
         if (!string.IsNullOrWhiteSpace(doc.SecondaryTotal)) lines.Add(Pair("", doc.SecondaryTotal, width));
         lines.Add(new string('=', width));
 
         foreach (var p in doc.Payments) lines.Add(Pair(p.Label, p.AmountText ?? M(p.Amount), width));
-        if (doc.Change > 0) lines.Add(Pair(R("Receipt.Change"), M(doc.Change), width));
+        if (doc.Change > 0) lines.Add(Pair(R("Receipt.Change"), Money.Format(doc.Change, doc.CurrencySymbol), width));
         if (!string.IsNullOrWhiteSpace(doc.ChangeLbp)) lines.Add(Pair(doc.Change > 0 ? "" : R("Receipt.Change"), doc.ChangeLbp, width));
 
         if (doc.ExtraLines.Count > 0)

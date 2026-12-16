@@ -158,7 +158,7 @@ public sealed partial class CartItemViewModel : ObservableObject
     private string? RuleName { get; set; }
 
     /// <summary>"Happy hour · normally $5.00", while that price is the one charged.</summary>
-    public string? DealText => RegularPrice is { } regular && !PriceChanged ? Loc.T("TimeRules.CartDeal", RuleName, CurrencyFormat.Format(regular)) : null;
+    public string? DealText => RegularPrice is { } regular && !PriceChanged ? Loc.T("TimeRules.CartDeal", RuleName, CurrencyFormat.Shown.Format(regular)) : null;
 
     public decimal UnitCost { get; private set; }
 
@@ -170,7 +170,7 @@ public sealed partial class CartItemViewModel : ObservableObject
     /// <summary>What the price box shows; typing in it asks the register to change the price (<see cref="PriceTyped"/>).</summary>
     public string PriceText
     {
-        get => UnitPrice.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        get => CurrencyFormat.Typed.Text(UnitPrice);
         set
         {
             // Handled once the box has finished saving: the approval window that may open takes the focus, and the box
@@ -188,6 +188,18 @@ public sealed partial class CartItemViewModel : ObservableObject
     public event EventHandler<string>? PriceTyped;
 
     public void SetPrice(decimal price) => UnitPrice = price;
+
+    /// <summary>The store's currency or rate changed: its amounts in the new one, until the menu is read again.</summary>
+    public void ChangeAmounts(Func<decimal, decimal> change)
+    {
+        (ShelfPrice, UnitPrice) = (change(ShelfPrice), change(UnitPrice));
+        if (RegularPrice is { } regular) RegularPrice = change(regular);
+        if (DiscountType == DiscountType.Amount) DiscountValue = change(DiscountValue);
+        if (BelowCostApprovedAt is { } approved) BelowCostApprovedAt = change(approved);
+    }
+
+    /// <summary>Writes every amount again, after the currency shown changed.</summary>
+    public void RefreshTexts() => OnPropertyChanged(string.Empty);
 
     /// <summary>
     /// Takes the menu's price now; true when the price charged changed with it. A price the cashier typed stays as it is.
@@ -245,8 +257,8 @@ public sealed partial class CartItemViewModel : ObservableObject
     public string DiscountDisplay => Discount == 0
         ? ""
         : DiscountType == DiscountType.Percent
-            ? $"-{CurrencyFormat.Format(Discount)} ({DiscountValue:0.##}%)"
-            : $"-{CurrencyFormat.Format(Discount)}";
+            ? $"-{CurrencyFormat.Shown.Format(Discount)} ({DiscountValue:0.##}%)"
+            : $"-{CurrencyFormat.Shown.Format(Discount)}";
 
     public CartLineInput ToInput() => new(UnitPrice, Quantity, DiscountType, DiscountValue);
 

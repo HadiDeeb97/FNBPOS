@@ -252,7 +252,7 @@ main PC over the shop's network. All tills share the menu, stock, open orders, t
 
 ### Good to know
 
-- **Shared settings:** store name, tax, LBP rate, features, menu, station printers, customers and users are shared by every till. Receipt printer, drawer, screen and font are per PC.
+- **Shared settings:** store name, tax, LBP rate, currency of the prices, features, menu, station printers, customers and users are shared by every till. Receipt printer, drawer, screen and font are per PC.
 - **Drawers:** each till has its own drawer and shift. Reports and sales history show every till together.
 - **The main PC must stay on** while the other tills work. A **wired** network is more reliable than Wi-Fi.
 - **Backups** are written to a folder on the **main PC**, whichever till starts them.

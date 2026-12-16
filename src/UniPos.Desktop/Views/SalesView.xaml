@@ -60,9 +60,10 @@
         </Style>
         <!-- Product tile -->
         <Style x:Key="ProductTile" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Width" Value="146" />
+            <!-- Two side by side in the panel at its first width, next to the scroll bar -->
+            <Setter Property="Width" Value="138" />
             <Setter Property="Height" Value="104" />
-            <Setter Property="Margin" Value="0,0,10,10" />
+            <Setter Property="Margin" Value="0,0,6,8" />
             <Setter Property="Padding" Value="12,10" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="FontWeight" Value="Normal" />
@@ -108,16 +109,15 @@
                                     <Button Style="{StaticResource ProductTile}" ToolTip="{Binding Product.Name}"
                                             Command="{Binding DataContext.PickProductCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                                         <DockPanel>
-                                            <DockPanel DockPanel.Dock="Bottom">
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Stock, StringFormat={l:T Register.InStockFormat}}" FontSize="11" Style="{StaticResource MutedText}" VerticalAlignment="Bottom"
+                                            <!-- On one line where they fit; a price in pounds is longer -->
+                                            <WrapPanel DockPanel.Dock="Bottom">
+                                                <TextBlock Text="{Binding PriceText}" FontWeight="SemiBold" FontSize="13.5" Foreground="{StaticResource PrimaryDarkBrush}" Margin="0,0,6,0" />
+                                                <!-- The normal price during a happy hour -->
+                                                <TextBlock Text="{Binding RegularText}" TextDecorations="Strikethrough" Style="{StaticResource MutedText}" FontSize="11" Margin="0,0,6,1" VerticalAlignment="Bottom"
+                                                           Visibility="{Binding RegularText, Converter={StaticResource HasValueToVis}}" />
+                                                <TextBlock Text="{Binding Stock, StringFormat={l:T Register.InStockFormat}}" FontSize="11" Style="{StaticResource MutedText}" VerticalAlignment="Bottom" Margin="0,0,0,1"
                                                            Visibility="{Binding Product.TrackStock, Converter={StaticResource BoolToVis}}" />
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{Binding PriceText}" FontWeight="SemiBold" FontSize="13.5" Foreground="{StaticResource PrimaryDarkBrush}" />
-                                                    <!-- The normal price during a happy hour -->
-                                                    <TextBlock Text="{Binding RegularText}" TextDecorations="Strikethrough" Style="{StaticResource MutedText}" FontSize="11" Margin="5,0,0,1" VerticalAlignment="Bottom"
-                                                               Visibility="{Binding RegularText, Converter={StaticResource HasValueToVis}}" />
-                                                </StackPanel>
-                                            </DockPanel>
+                                            </WrapPanel>
                                             <!-- Not served at this hour: when it is -->
                                             <TextBlock DockPanel.Dock="Bottom" Text="{Binding NotServed}" Foreground="{StaticResource DangerBrush}" FontSize="10.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding NotServed}"
                                                        Visibility="{Binding NotServed, Converter={StaticResource HasValueToVis}}" />
@@ -288,7 +288,7 @@
                                             <TextBox x:Name="PriceBox" Text="{Binding PriceText, UpdateSourceTrigger=LostFocus}" Style="{StaticResource CellBox}" MinHeight="30"
                                                      HorizontalContentAlignment="Right" FontWeight="SemiBold" ToolTip="{l:T Register.PriceBoxTip}"
                                                      PreviewKeyDown="OnPriceBoxKeyDown" GotKeyboardFocus="OnPriceBoxFocused" />
-                                            <TextBlock Text="{Binding ShelfPrice, Converter={StaticResource Money}}" TextDecorations="Strikethrough" Style="{StaticResource MutedText}"
+                                            <TextBlock Text="{Binding ShelfPrice, Converter={StaticResource TypedPrice}, ConverterParameter=show}" TextDecorations="Strikethrough" Style="{StaticResource MutedText}"
                                                        FontSize="11" HorizontalAlignment="Right" Margin="0,2,4,0" ToolTip="{l:T Register.ShelfPrice}"
                                                        Visibility="{Binding PriceChanged, Converter={StaticResource BoolToVis}}" />
                                         </StackPanel>
@@ -313,7 +313,7 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="{l:T Common.Discount}" Width="Auto" MinWidth="110" Binding="{Binding DiscountDisplay}" ElementStyle="{StaticResource RightCell}" Foreground="{StaticResource SuccessBrush}" />
-                            <DataGridTextColumn Header="{l:T Common.Total}" Width="Auto" MinWidth="105" Binding="{Binding Total, Converter={StaticResource Money}}" ElementStyle="{StaticResource StrongRightCell}" />
+                            <DataGridTextColumn Header="{l:T Common.Total}" Width="Auto" MinWidth="105" Binding="{Binding Total, Converter={StaticResource SaleMoney}}" ElementStyle="{StaticResource StrongRightCell}" />
                             <DataGridTemplateColumn Width="52" MinWidth="52" MaxWidth="52" CanUserResize="False" CanUserReorder="False" CanUserSort="False" CellStyle="{StaticResource ActionCell}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -398,7 +398,7 @@
                                     <TextBlock Text="{Binding Customer.LoyaltyPoints, StringFormat={l:T Register.PointsFormat}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}" />
                                 </Border>
                                 <Border Style="{StaticResource Chip}" Background="{StaticResource SuccessLightBrush}">
-                                    <TextBlock Text="{Binding Customer.StoreCredit, Converter={StaticResource Money}, StringFormat={l:T Register.CreditFormat}}" FontSize="11.5" FontWeight="SemiBold" Foreground="#166534" />
+                                    <TextBlock Text="{Binding Customer.StoreCredit, Converter={StaticResource SaleMoney}, StringFormat={l:T Register.CreditFormat}}" FontSize="11.5" FontWeight="SemiBold" Foreground="#166534" />
                                 </Border>
                             </WrapPanel>
                         </StackPanel>
@@ -469,7 +469,7 @@
                         <StackPanel>
                             <TextBlock FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}"
                                        Text="{Binding Channel, Converter={StaticResource EnumDisplay}, StringFormat={l:T Register.OnlineFrom}}" />
-                            <TextBlock Text="{Binding DeliveryFee, Converter={StaticResource Money}, StringFormat={l:T Register.DeliveryFormat}}" Style="{StaticResource MutedText}" FontSize="12" />
+                            <TextBlock Text="{Binding DeliveryFee, Converter={StaticResource SaleMoney}, StringFormat={l:T Register.DeliveryFormat}}" Style="{StaticResource MutedText}" FontSize="12" />
                             <TextBlock Text="{Binding Courier, StringFormat={l:T Register.CourierFormat}}" Style="{StaticResource MutedText}" FontSize="12"
                                        Visibility="{Binding Courier, Converter={StaticResource HasValueToVis}}" />
                             <TextBlock Text="{Binding DeliveryReference, StringFormat={l:T Register.DeliveryRefFormat}}" Style="{StaticResource MutedText}" FontSize="12"
@@ -531,7 +531,7 @@
                     <DockPanel LastChildFill="False">
                         <TextBlock DockPanel.Dock="Left" Text="{l:T Register.Pay}" VerticalAlignment="Center" />
                         <TextBlock DockPanel.Dock="Left" Text="F12" FontSize="12" Opacity="0.75" VerticalAlignment="Center" Margin="10,4,0,0" />
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding GrandTotal, Converter={StaticResource Money}}" VerticalAlignment="Center" />
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding TotalText}" VerticalAlignment="Center" />
                     </DockPanel>
                 </Button>
             </StackPanel>
@@ -541,20 +541,20 @@
                 <StackPanel>
                     <TextBlock Text="{l:T Register.Summary}" Style="{StaticResource Caption}" Margin="0,0,0,10" />
                     <DockPanel Margin="0,4">
-                        <TextBlock Text="{Binding Totals.Subtotal, Converter={StaticResource Money}}" DockPanel.Dock="Right" />
+                        <TextBlock Text="{Binding Totals.Subtotal, Converter={StaticResource SaleMoney}}" DockPanel.Dock="Right" />
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{l:T Common.Subtotal}" Style="{StaticResource MutedText}" Margin="0,0,6,0" />
                             <TextBlock Text="{Binding ItemCount, StringFormat={l:T Register.ItemsFormat}}" Style="{StaticResource MutedText}" />
                         </StackPanel>
                     </DockPanel>
                     <DockPanel Margin="0,4" Visibility="{Binding Totals.DiscountTotal, Converter={StaticResource HasValueToVis}}">
-                        <TextBlock Text="{Binding Totals.DiscountTotal, Converter={StaticResource Money}, StringFormat='-{0}'}" DockPanel.Dock="Right" Foreground="{StaticResource SuccessBrush}" />
+                        <TextBlock Text="{Binding Totals.DiscountTotal, Converter={StaticResource SaleMoney}, ConverterParameter=minus}" DockPanel.Dock="Right" Foreground="{StaticResource SuccessBrush}" />
                         <TextBlock Text="{l:T Common.Discounts}" Foreground="{StaticResource SuccessBrush}" />
                     </DockPanel>
                     <TextBlock Text="{Binding CartDiscountDisplay}" Style="{StaticResource MutedText}" FontSize="11.5"
                                Visibility="{Binding CartDiscountDisplay, Converter={StaticResource HasValueToVis}}" />
                     <DockPanel Margin="0,4" Visibility="{Binding ShowServiceCharge, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="{Binding Totals.ServiceCharge, Converter={StaticResource Money}}" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Totals.ServiceCharge, Converter={StaticResource SaleMoney}}" DockPanel.Dock="Right" VerticalAlignment="Center" />
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding ServiceChargeLabel}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
                             <Button Style="{StaticResource LinkButton}" Command="{Binding ToggleServiceChargeCommand}" Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center"
@@ -565,20 +565,20 @@
                         </StackPanel>
                     </DockPanel>
                     <DockPanel Margin="0,4">
-                        <TextBlock Text="{Binding Totals.TaxTotal, Converter={StaticResource Money}}" DockPanel.Dock="Right" />
+                        <TextBlock Text="{Binding Totals.TaxTotal, Converter={StaticResource SaleMoney}}" DockPanel.Dock="Right" />
                         <TextBlock Text="{Binding TaxLabel}" Style="{StaticResource MutedText}" />
                     </DockPanel>
                     <DockPanel Margin="0,4" Visibility="{Binding IsOnline, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="{Binding DeliveryFee, Converter={StaticResource Money}}" DockPanel.Dock="Right" />
+                        <TextBlock Text="{Binding DeliveryFee, Converter={StaticResource SaleMoney}}" DockPanel.Dock="Right" />
                         <TextBlock Text="{l:T Register.Delivery}" Style="{StaticResource MutedText}" />
                     </DockPanel>
                     <Separator Margin="0,12" />
                     <DockPanel>
-                        <TextBlock Text="{Binding GrandTotal, Converter={StaticResource Money}}" DockPanel.Dock="Right" FontSize="32" FontWeight="Bold" />
+                        <TextBlock Text="{Binding TotalText}" DockPanel.Dock="Right" FontSize="32" FontWeight="Bold" />
                         <TextBlock Text="{l:T Common.Total}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </DockPanel>
                     <DockPanel Visibility="{Binding ShowLbp, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="{Binding TotalLbp, Converter={StaticResource Lbp}}" DockPanel.Dock="Right" FontSize="17" FontWeight="SemiBold"
+                        <TextBlock Text="{Binding OtherTotalText}" DockPanel.Dock="Right" FontSize="17" FontWeight="SemiBold"
                                    Foreground="{StaticResource PrimaryDarkBrush}" />
                         <TextBlock Text="{Binding RateText}" Style="{StaticResource MutedText}" FontSize="11.5" VerticalAlignment="Center" />
                     </DockPanel>

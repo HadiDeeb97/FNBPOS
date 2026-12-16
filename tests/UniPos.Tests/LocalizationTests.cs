@@ -96,11 +96,19 @@ public partial class LocalizationTests
     public void Every_resource_a_view_uses_is_defined()
     {
         var xaml = SourceFiles.Where(f => f.EndsWith(".xaml")).ToDictionary(f => f, File.ReadAllText);
-        var defined = xaml.Values.SelectMany(t => DefinedKey().Matches(t).Select(m => m.Groups["key"].Value)).ToHashSet();
+        static HashSet<string> Defined(IEnumerable<string> texts) => texts.SelectMany(t => DefinedKey().Matches(t).Select(m => m.Groups["key"].Value)).ToHashSet();
+        var shared = Defined(xaml.Where(f => Path.GetFileName(f.Key) is "App.xaml" or "Theme.xaml").Select(f => f.Value));
         var missing = xaml
-            .SelectMany(f => UsedResource().Matches(f.Value).Select(m => (File: Path.GetFileName(f.Key), Key: m.Groups["key"].Value)))
-            .Where(u => !defined.Contains(u.Key))
-            .Select(u => $"{u.File}: {u.Key}")
+            .SelectMany(f =>
+            {
+                // A view finds what it defines itself and what the whole app shares. The theme is loaded before the rest of
+                // App.xaml, so its templates only find what the theme defines: anything else fails when they are first shown.
+                var own = Defined([f.Value]);
+                var isTheme = Path.GetFileName(f.Key) == "Theme.xaml";
+                return UsedResource().Matches(f.Value).Select(m => m.Groups["key"].Value)
+                    .Where(key => !own.Contains(key) && (isTheme || !shared.Contains(key)))
+                    .Select(key => $"{Path.GetFileName(f.Key)}: {key}");
+            })
             .Distinct()
             .ToList();
         Assert.Empty(missing);

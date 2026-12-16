@@ -13,7 +13,8 @@ public sealed record MenuPrice(decimal Price, decimal? RegularPrice = null, stri
 /// The menu's prices at one moment, for one way of serving: takeaway and delivery prices, happy hours, and what is served
 /// then. The register shows these prices and checkout works them out again with the same code, so they always agree.
 /// </summary>
-public sealed class MenuPricing(FeatureSet features, IReadOnlyList<TimeRule> rules, OrderType orderType, DateTime at)
+/// <param name="unit">What the store's prices are rounded to (see <see cref="StoreSettings.PriceUnit"/>).</param>
+public sealed class MenuPricing(FeatureSet features, IReadOnlyList<TimeRule> rules, OrderType orderType, DateTime at, MoneyUnit unit = default)
 {
     private readonly IReadOnlyList<TimeRule> _rules = features.HappyHour ? rules : [];
 
@@ -34,14 +35,14 @@ public sealed class MenuPricing(FeatureSet features, IReadOnlyList<TimeRule> rul
     /// </summary>
     public MenuPrice Price(Product product, decimal extras)
     {
-        var regular = Money.Round(BasePrice(product) + extras);
+        var regular = unit.Round(BasePrice(product) + extras);
         var best = new MenuPrice(regular);
         foreach (var rule in _rules)
         {
             if (rule.Kind == TimeRuleKind.OnlyThen || !TimeRules.Covers(rule, product) || !TimeRules.IsRunning(rule, at)) continue;
             var price = rule.Kind == TimeRuleKind.PercentOff
-                ? Money.Round(regular * (100m - Math.Clamp(rule.Value, 0m, 100m)) / 100m)
-                : Money.Round(rule.Value + extras);
+                ? unit.Round(regular * (100m - Math.Clamp(rule.Value, 0m, 100m)) / 100m)
+                : unit.Round(rule.Value + extras);
             if (price < best.Price) best = new MenuPrice(price, regular, rule.Name);
         }
         return best;

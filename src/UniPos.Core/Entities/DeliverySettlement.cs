@@ -28,7 +28,7 @@ public class DeliverySettlement : Entity
     public decimal ExchangeRate { get; set; }
 
     /// <summary>Received minus expected: negative when the company kept a fee or paid short.</summary>
-    public decimal Difference => Received - Expected;
+    public decimal Difference => Money.Round(Received - Expected);
 
     public string? Reference { get; set; }
 

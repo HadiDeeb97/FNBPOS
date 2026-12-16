@@ -164,11 +164,11 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
             var line = order.Lines.FirstOrDefault(l => l.Id == edit.LineId) ?? throw Changed();
             line.DiscountType = edit.DiscountType;
             line.DiscountValue = edit.DiscountType == DiscountType.None ? 0 : edit.DiscountValue;
-            line.UnitPrice = edit.UnitPrice is { } price ? Checkout.CheckPrice(price) : line.MenuPrice;
+            line.UnitPrice = edit.UnitPrice is { } price ? Checkout.CheckPrice(price, settings.PriceUnit) : line.MenuPrice;
         }
 
         var added = round.NewLines.Count == 0 ? []
-            : await Checkout.PriceAsync(db, round.NewLines, features, order.OrderType, Checkout.PricingTime(round.PricedAt, now), ct);
+            : await Checkout.PriceAsync(db, round.NewLines, features, settings, order.OrderType, Checkout.PricingTime(round.PricedAt, now), ct);
         if (Checkout.CheckAge(features, settings, added, round.AgeChecked || order.AgeCheckedAt is not null) && order.AgeCheckedAt is null)
             (order.AgeCheckedByUserId, order.AgeCheckedAt) = (user.Id, now);
         if (!settings.AllowNegativeStock) await CheckStockAsync(db, added, ct);
@@ -200,7 +200,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
             order.ApprovedReductionPercent = Math.Max(order.ApprovedReductionPercent, approval.ReductionPercent);
             for (var i = 0; i < order.Lines.Count; i++)
                 if (PriceRules.IsBelowCost(totals.Lines[i], order.Lines[i].Quantity, order.Lines[i].UnitCost))
-                    order.Lines[i].BelowCostApprovedAt = Money.Round(PriceRules.NetEach(totals.Lines[i], order.Lines[i].Quantity));
+                    order.Lines[i].BelowCostApprovedAt = settings.PriceUnit.Round(PriceRules.NetEach(totals.Lines[i], order.Lines[i].Quantity));
         }
 
         // Items on hold print when their course is fired.
@@ -223,7 +223,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
         int? approvedByUserId = null, string? tillId = null, CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
-        var (user, _, features) = await StartAsync(db, userId, tillId, ct);
+        var (user, settings, features) = await StartAsync(db, userId, tillId, ct);
         var order = await LoadOpenAsync(db, orderId, version, ct);
         var line = order.Lines.FirstOrDefault(l => l.Id == lineId) ?? throw Changed();
         // An item on hold was never made: nobody needs to approve or hear about taking it off.
@@ -234,7 +234,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
 
         var now = DateTime.Now;
         var tickets = line.IsHeld ? [] : VoidLines(db, order, [(line, quantity)], reason, user.Id, manager, features, now);
-        TakeOff(db, order, line, quantity);
+        TakeOff(db, order, line, quantity, settings.PriceUnit);
         Touch(order, now);
         await SaveAsync(db, ct);
         return await ResultAsync(order, tickets, ct);
@@ -300,7 +300,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
         };
 
         var before = OrderPricing.Totals(order, settings, features);
-        var reductionBefore = Reduction(order, before);
+        var reductionBefore = Reduction(order, before, settings);
         foreach (var line in order.Lines.Where(l => wanted.ContainsKey(l.Id)).ToList())
         {
             var quantity = wanted[line.Id];
@@ -308,7 +308,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
             {
                 ProductId = line.ProductId, ProductName = line.ProductName, Options = line.Options, Note = line.Note,
                 MenuPrice = line.MenuPrice, UnitPrice = line.UnitPrice, UnitCost = line.UnitCost, Quantity = quantity,
-                DiscountType = line.DiscountType, DiscountValue = DiscountFor(line, quantity), BelowCostApprovedAt = line.BelowCostApprovedAt,
+                DiscountType = line.DiscountType, DiscountValue = DiscountFor(line, quantity, settings.PriceUnit), BelowCostApprovedAt = line.BelowCostApprovedAt,
                 AddedAt = line.AddedAt, Round = line.Round, Course = line.Course, IsHeld = line.IsHeld,
                 RegularPrice = line.RegularPrice, PriceRuleName = line.PriceRuleName,
                 Modifiers = line.Modifiers.Select(m => new OrderLineModifier
@@ -317,13 +317,13 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
                 }).ToList(),
                 Parts = PricedLine.FromOrder(line).Parts.Select(p => p.CopyTo(new OrderLinePart())).ToList(),
             });
-            TakeOff(db, order, line, quantity);
+            TakeOff(db, order, line, quantity, settings.PriceUnit);
         }
 
         if (order.CartDiscountType == DiscountType.Amount)
         {
             // What the whole order's discount really took off, shared by what is on each bill.
-            var shares = CartCalculator.Allocate(before.CartDiscount, [BeforeCartDiscount(order), BeforeCartDiscount(bill)]);
+            var shares = CartCalculator.Allocate(before.CartDiscount, [BeforeCartDiscount(order, settings), BeforeCartDiscount(bill, settings)], settings.PriceUnit);
             (order.CartDiscountValue, bill.CartDiscountValue) = (shares[0], shares[1]);
         }
         // Sharing out the cents can tip either bill a hair over a limit the whole order was within: no new approval for that.
@@ -331,7 +331,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
         {
             foreach (var part in new[] { order, bill })
             {
-                var reduction = Reduction(part, OrderPricing.Totals(part, settings, features));
+                var reduction = Reduction(part, OrderPricing.Totals(part, settings, features), settings);
                 if (reduction <= reductionBefore + 1m) part.ApprovedReductionPercent = Math.Max(part.ApprovedReductionPercent, reduction);
             }
         }
@@ -471,7 +471,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
         var samePercent = all.All(o => o.CartDiscountType == target.CartDiscountType && o.CartDiscountValue == target.CartDiscountValue
                                        && o.CartDiscountType != DiscountType.Amount);
         var discount = before.Sum(b => b.Totals.CartDiscount);
-        var withinLimits = before.All(b => Reduction(b.Order, b.Totals) <= Math.Max(settings.MaxCashierDiscountPercent, b.Order.ApprovedReductionPercent));
+        var withinLimits = before.All(b => Reduction(b.Order, b.Totals, settings) <= Math.Max(settings.MaxCashierDiscountPercent, b.Order.ApprovedReductionPercent));
 
         var tickets = new List<KitchenTicket>();
         foreach (var source in sources)
@@ -510,7 +510,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
             (target.CartDiscountType, target.CartDiscountValue) = discount > 0 ? (DiscountType.Amount, discount) : (DiscountType.None, 0);
         target.ApprovedReductionPercent = all.Max(o => o.ApprovedReductionPercent);
         if (withinLimits)
-            target.ApprovedReductionPercent = Math.Max(target.ApprovedReductionPercent, Reduction(target, OrderPricing.Totals(target, settings, features)));
+            target.ApprovedReductionPercent = Math.Max(target.ApprovedReductionPercent, Reduction(target, OrderPricing.Totals(target, settings, features), settings));
         Touch(target, now);
 
         await SaveTablesAsync(db, ct);
@@ -700,19 +700,19 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
         await Checkout.ApproverAsync(db, user, approverId, Permission.VoidSentItems, ct)
         ?? throw new BusinessRuleException(Loc.T("Err.VoidItemNeedsApproval"));
 
-    private static decimal Reduction(Order order, CartTotals totals) =>
-        PriceRules.ReductionPercent(order.Lines.Select(l => (l.MenuPrice, l.Quantity)).ToList(), totals);
+    private static decimal Reduction(Order order, CartTotals totals, StoreSettings settings) =>
+        PriceRules.ReductionPercent(order.Lines.Select(l => (l.MenuPrice, l.Quantity)).ToList(), totals, settings.PriceUnit);
 
-    private static decimal BeforeCartDiscount(Order order) =>
+    private static decimal BeforeCartDiscount(Order order, StoreSettings settings) =>
         CartCalculator.Calculate(
             order.Lines.Select(l => new CartLineInput(l.UnitPrice, l.Quantity, l.DiscountType, l.DiscountValue)).ToList(),
-            DiscountType.None, 0, taxRatePercent: 0, pricesIncludeTax: true).Total;
+            DiscountType.None, 0, taxRatePercent: 0, pricesIncludeTax: true, unit: settings.PriceUnit).Total;
 
     /// <summary>The line's discount for part of it: money goes with the items it is for, a percentage stays the same.</summary>
-    private static decimal DiscountFor(OrderLine line, int quantity) =>
-        line.DiscountType == DiscountType.Amount ? Money.Round(line.DiscountValue * quantity / line.Quantity) : line.DiscountValue;
+    private static decimal DiscountFor(OrderLine line, int quantity, MoneyUnit unit) =>
+        line.DiscountType == DiscountType.Amount ? unit.Round(line.DiscountValue * quantity / line.Quantity) : line.DiscountValue;
 
-    private static void TakeOff(PosDbContext db, Order order, OrderLine line, int quantity)
+    private static void TakeOff(PosDbContext db, Order order, OrderLine line, int quantity, MoneyUnit unit)
     {
         if (quantity >= line.Quantity)
         {
@@ -720,7 +720,7 @@ public class OrderService(IDbContextFactory<PosDbContext> factory)
             db.OrderLines.Remove(line);
             return;
         }
-        if (line.DiscountType == DiscountType.Amount) line.DiscountValue -= DiscountFor(line, quantity);
+        if (line.DiscountType == DiscountType.Amount) line.DiscountValue = unit.Round(line.DiscountValue - DiscountFor(line, quantity, unit));
         line.Quantity -= quantity;
     }
 

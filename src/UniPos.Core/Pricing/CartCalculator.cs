@@ -41,13 +41,17 @@ public sealed record CartTotals(
 /// </summary>
 public static class CartCalculator
 {
-    public static decimal ResolveDiscount(decimal baseAmount, DiscountType type, decimal value)
+    public static decimal ResolveDiscount(decimal baseAmount, DiscountType type, decimal value, MoneyUnit unit = default) =>
+        unit.FromCount(DiscountCount(unit.Count(baseAmount), type, value, unit));
+
+    /// <summary>The discount on <paramref name="baseCount"/>, both in the unit's own count (pounds, or dollars to the cent).</summary>
+    private static decimal DiscountCount(decimal baseCount, DiscountType type, decimal value, MoneyUnit unit)
     {
-        if (baseAmount <= 0) return 0m;
+        if (baseCount <= 0) return 0m;
         return type switch
         {
-            DiscountType.Percent => Money.Round(baseAmount * Math.Clamp(value, 0m, 100m) / 100m),
-            DiscountType.Amount => Math.Min(Money.Round(Math.Max(value, 0m)), baseAmount),
+            DiscountType.Percent => unit.RoundCount(baseCount * Math.Clamp(value, 0m, 100m) / 100m),
+            DiscountType.Amount => Math.Min(unit.RoundCount(unit.Count(Math.Max(value, 0m))), baseCount),
             _ => 0m,
         };
     }
@@ -59,13 +63,18 @@ public static class CartCalculator
     /// <param name="serviceChargePercent">
     /// Added on the items after their discounts, and taxed like them (so with prices that include tax, the charge does too).
     /// </param>
+    /// <param name="unit">
+    /// What amounts are rounded to. With prices in pounds everything is worked out in whole pounds and only the results are
+    /// turned into dollars, so the lines add up to the total in pounds.
+    /// </param>
     public static CartTotals Calculate(
         IReadOnlyList<CartLineInput> lines,
         DiscountType cartDiscountType,
         decimal cartDiscountValue,
         decimal taxRatePercent,
         bool pricesIncludeTax,
-        decimal serviceChargePercent = 0m)
+        decimal serviceChargePercent = 0m,
+        MoneyUnit unit = default)
     {
         if (lines.Count == 0) return CartTotals.Empty;
 
@@ -79,62 +88,66 @@ public static class CartCalculator
             if (l.Quantity <= 0) throw new ArgumentException("Quantity must be positive.", nameof(lines));
             if (l.UnitPrice < 0) throw new ArgumentException("Unit price cannot be negative.", nameof(lines));
 
-            gross[i] = Money.Round(l.UnitPrice * l.Quantity);
-            lineDiscount[i] = ResolveDiscount(gross[i], l.DiscountType, l.DiscountValue);
+            gross[i] = unit.RoundCount(unit.Count(l.UnitPrice) * l.Quantity);
+            lineDiscount[i] = DiscountCount(gross[i], l.DiscountType, l.DiscountValue, unit);
             afterLine[i] = gross[i] - lineDiscount[i];
         }
 
         var afterLineTotal = afterLine.Sum();
-        var cartDiscount = ResolveDiscount(afterLineTotal, cartDiscountType, cartDiscountValue);
-        var shares = Allocate(cartDiscount, afterLine);
+        var cartDiscount = DiscountCount(afterLineTotal, cartDiscountType, cartDiscountValue, unit);
+        var shares = AllocateCount(cartDiscount, afterLine, unit);
 
         var rate = Math.Max(taxRatePercent, 0m) / 100m;
-        var results = new CartLineResult[lines.Count];
+        var counts = new CartLineResult[lines.Count];
         for (var i = 0; i < lines.Count; i++)
         {
             var taxable = afterLine[i] - shares[i];
-            var (tax, total) = WithTax(taxable, rate, pricesIncludeTax);
-            results[i] = new CartLineResult(gross[i], lineDiscount[i], shares[i], tax, total);
+            var (tax, total) = WithTax(taxable, rate, pricesIncludeTax, unit);
+            counts[i] = new CartLineResult(gross[i], lineDiscount[i], shares[i], tax, total);
         }
 
-        var service = Money.Round(results.Sum(r => r.Taxable) * Math.Max(serviceChargePercent, 0m) / 100m);
-        var (serviceTax, serviceTotal) = WithTax(service, rate, pricesIncludeTax);
+        var service = unit.RoundCount(counts.Sum(r => r.Taxable) * Math.Max(serviceChargePercent, 0m) / 100m);
+        var (serviceTax, serviceTotal) = WithTax(service, rate, pricesIncludeTax, unit);
 
         return new CartTotals(
-            results,
-            Subtotal: gross.Sum(),
-            LineDiscounts: lineDiscount.Sum(),
-            CartDiscount: cartDiscount,
-            TaxTotal: results.Sum(r => r.Tax) + serviceTax,
-            Total: results.Sum(r => r.Total) + serviceTotal,
-            ServiceCharge: service,
-            ServiceChargeTax: serviceTax);
+            counts.Select(r => new CartLineResult(unit.FromCount(r.Gross), unit.FromCount(r.LineDiscount), unit.FromCount(r.CartDiscountShare),
+                unit.FromCount(r.Tax), unit.FromCount(r.Total))).ToList(),
+            Subtotal: unit.FromCount(gross.Sum()),
+            LineDiscounts: unit.FromCount(lineDiscount.Sum()),
+            CartDiscount: unit.FromCount(cartDiscount),
+            TaxTotal: unit.FromCount(counts.Sum(r => r.Tax) + serviceTax),
+            Total: unit.FromCount(counts.Sum(r => r.Total) + serviceTotal),
+            ServiceCharge: unit.FromCount(service),
+            ServiceChargeTax: unit.FromCount(serviceTax));
     }
 
     /// <summary>The tax on an amount, and what the customer pays for it.</summary>
-    private static (decimal Tax, decimal Total) WithTax(decimal amount, decimal rate, bool pricesIncludeTax)
+    private static (decimal Tax, decimal Total) WithTax(decimal amount, decimal rate, bool pricesIncludeTax, MoneyUnit unit)
     {
-        if (pricesIncludeTax) return (Money.Round(amount - amount / (1m + rate)), amount);
-        var tax = Money.Round(amount * rate);
+        if (pricesIncludeTax) return (unit.RoundCount(amount - amount / (1m + rate)), amount);
+        var tax = unit.RoundCount(amount * rate);
         return (tax, amount + tax);
     }
 
     /// <summary>
     /// Splits <paramref name="amount"/> across lines proportionally to <paramref name="weights"/>,
-    /// to the cent, never giving a line more than its weight and always summing exactly.
+    /// to the cent (or the pound), never giving a line more than its weight and always summing exactly.
     /// </summary>
-    public static decimal[] Allocate(decimal amount, IReadOnlyList<decimal> weights)
+    public static decimal[] Allocate(decimal amount, IReadOnlyList<decimal> weights, MoneyUnit unit = default) =>
+        AllocateCount(unit.Count(amount), weights.Select(unit.Count).ToList(), unit).Select(unit.FromCount).ToArray();
+
+    private static decimal[] AllocateCount(decimal amount, IReadOnlyList<decimal> weights, MoneyUnit unit)
     {
         var shares = new decimal[weights.Count];
         var totalWeight = weights.Sum();
         if (amount <= 0 || totalWeight <= 0) return shares;
 
         for (var i = 0; i < weights.Count; i++)
-            shares[i] = Math.Min(weights[i], Money.Round(amount * weights[i] / totalWeight));
+            shares[i] = Math.Min(weights[i], unit.RoundCount(amount * weights[i] / totalWeight));
 
         var diff = amount - shares.Sum();
-        var cent = diff > 0 ? 0.01m : -0.01m;
-        // Distribute rounding remainder one cent at a time, starting with the largest lines.
+        var cent = diff > 0 ? unit.Smallest : -unit.Smallest;
+        // Distribute rounding remainder one cent (or pound) at a time, starting with the largest lines.
         var order = Enumerable.Range(0, weights.Count).OrderByDescending(i => weights[i]).ToArray();
         var guard = 0;
         while (diff != 0 && guard++ < 100_000)
