@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows.Media;
 using UniPos.Core;
 using UniPos.Core.Entities;
 using UniPos.Core.Menu;
@@ -80,14 +82,16 @@ public sealed partial class ProductEditorViewModel : DialogViewModelBase
     public override System.Windows.Size? WindowSize => new(width: 1040, height: 720);
 
     private readonly ProductService _products;
+    private readonly ProductPhotoService _photos;
     private readonly Session _session;
 
     /// <summary>The item being edited; 0 for a new one (also after "Save &amp; add new").</summary>
     private int _id;
 
-    private ProductEditorViewModel(IDialogService dialogs, ProductService products, Session session, Product? product) : base(dialogs)
+    private ProductEditorViewModel(IDialogService dialogs, ProductService products, ProductPhotoService photos, Session session, Product? product) : base(dialogs)
     {
         _products = products;
+        _photos = photos;
         _session = session;
         _id = product?.Id ?? 0;
         if (product is null) return;
@@ -111,9 +115,9 @@ public sealed partial class ProductEditorViewModel : DialogViewModelBase
 
     public static async Task<ProductEditorViewModel> CreateAsync(
         IDialogService dialogs, ProductService products, CategoryService categories, SupplierService suppliers,
-        ModifierService modifiers, KitchenService kitchen, RecipeService recipes, Session session, Product? product)
+        ModifierService modifiers, KitchenService kitchen, RecipeService recipes, ProductPhotoService photos, Session session, Product? product)
     {
-        var vm = new ProductEditorViewModel(dialogs, products, session, product)
+        var vm = new ProductEditorViewModel(dialogs, products, photos, session, product)
         {
             // Active ones, plus the item's own even if it was deactivated since: otherwise saving would quietly move
             // the item to another category or drop its supplier.
@@ -126,6 +130,8 @@ public sealed partial class ProductEditorViewModel : DialogViewModelBase
         // Active stations, plus the item's own if switched off since (saving would otherwise drop it).
         vm.Stations = [NoStation, .. (await kitchen.GetStationsAsync(includeInactive: true)).Where(s => s.IsActive || s.Id == product?.StationId)];
         vm.SelectedStation = vm.Stations.FirstOrDefault(s => s.Id == product?.StationId) ?? vm.Stations[0];
+
+        if (product is not null && (await photos.GetAsync([product.Id])).FirstOrDefault() is { } photo) vm.Photo = ProductPhotos.TryDecode(photo.Image);
 
         vm._menu = (await products.GetChoicesAsync()).Where(c => !c.IsCombo && c.Id != product?.Id).ToList();
         foreach (var part in product is null ? [] : ComboRules.Parts(product))
@@ -196,6 +202,43 @@ public sealed partial class ProductEditorViewModel : DialogViewModelBase
     public bool ShowTakeawayPrice => _session.Features is { OrderTypePrices: true, Takeaway: true };
     public bool ShowDeliveryPrice => _session.Features is { OrderTypePrices: true, Delivery: true };
     public bool ShowTypePrices => ShowTakeawayPrice || ShowDeliveryPrice;
+
+    // ---- Photo (on its card on the touch register) ----
+
+    /// <summary>The photo chosen here but not saved yet; null while none was, or to remove the one it has.</summary>
+    private byte[]? _newPhoto;
+    private bool _photoChanged;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPhoto))]
+    public partial ImageSource? Photo { get; private set; }
+
+    public bool HasPhoto => Photo is not null;
+
+    [RelayCommand]
+    private void ChoosePhoto()
+    {
+        var path = Dialogs.OpenFile(Loc.T("ProductEditor.PhotoChooseTitle"), Loc.T("Logo.Filter"));
+        if (path is null) return;
+        try
+        {
+            _newPhoto = ProductPhotos.Prepare(File.ReadAllBytes(path));
+            Photo = ProductPhotos.TryDecode(_newPhoto);
+            _photoChanged = true;
+        }
+        catch (Exception ex) when (ex is BusinessRuleException or IOException or UnauthorizedAccessException)
+        {
+            Dialogs.Warning(ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void RemovePhoto()
+    {
+        _newPhoto = null;
+        Photo = null;
+        _photoChanged = true;
+    }
 
     [ObservableProperty] public partial bool AgeRestricted { get; set; }
     public bool ShowAgeCheck => _session.Features.AgeCheck;
@@ -286,6 +329,9 @@ public sealed partial class ProductEditorViewModel : DialogViewModelBase
         var savedName = Name.Trim();
 
         _id = 0;
+        _newPhoto = null; // the photo is of the item just saved, also when the next one keeps its details
+        _photoChanged = false;
+        Photo = null;
         Code = Barcode = null;
         OpeningStock = 0;
         CostFromRecipe = false;
@@ -351,7 +397,15 @@ public sealed partial class ProductEditorViewModel : DialogViewModelBase
             StationId = SelectedStation is { Id: > 0 } station ? station.Id : null,
             ModifierGroups = Groups.Where(g => g.IsChecked).Select(g => new ProductModifierGroup { ModifierGroupId = g.Group.Id }).ToList(),
         };
-        await _products.SaveAsync(product, _session.User.Id);
+        var saved = await _products.SaveAsync(product, _session.User.Id);
+        if (!_photoChanged) return;
+        // The item is saved by now: should its photo fail, saving again changes that item instead of adding it twice.
+        _id = saved.Id;
+        SavedAny = true;
+        OnPropertyChanged(nameof(IsNew));
+        OnPropertyChanged(nameof(SaveAndNewText));
+        await _photos.SetAsync(saved.Id, _newPhoto, _session.User.Id);
+        _photoChanged = false;
     }
 
     [RelayCommand]

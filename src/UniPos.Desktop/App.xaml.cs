@@ -333,6 +333,7 @@ public partial class App : Application
         services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
         services.AddSingleton<PrintService>();
         services.AddSingleton<KitchenPrinter>();
+        services.AddSingleton<ProductPhotos>();
         services.AddSingleton<LicenseManager>();
         services.AddHostedService<AutoBackupWorker>();
         services.AddHostedService<OnlineReportsWorker>();

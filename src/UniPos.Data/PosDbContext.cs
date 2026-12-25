@@ -9,6 +9,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductPhoto> ProductPhotos => Set<ProductPhoto>();
     public DbSet<ModifierGroup> ModifierGroups => Set<ModifierGroup>();
     public DbSet<Modifier> Modifiers => Set<Modifier>();
     public DbSet<ProductModifierGroup> ProductModifierGroups => Set<ProductModifierGroup>();
@@ -86,6 +87,15 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
         {
             e.Property(x => x.Name).HasMaxLength(100).UseCollation(CaseInsensitive).IsRequired();
             e.HasIndex(x => x.Name).IsUnique();
+            e.Property(x => x.Color).HasMaxLength(7);
+        });
+
+        b.Entity<ProductPhoto>(e =>
+        {
+            e.HasKey(x => x.ProductId);
+            e.Property(x => x.ProductId).ValueGeneratedNever();
+            e.Property(x => x.Image).HasMaxLength(Services.ProductPhotoLimits.MaxBytes).IsRequired();
+            e.HasOne<Product>().WithOne().HasForeignKey<ProductPhoto>(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<Supplier>(e =>

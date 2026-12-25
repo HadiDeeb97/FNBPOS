@@ -1,5 +1,6 @@
 using UniPos.Core;
 using UniPos.Core.Entities;
+using UniPos.Core.Menu;
 using UniPos.Data.Services;
 using UniPos.Desktop.Infrastructure;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -84,8 +85,22 @@ public sealed partial class CategoriesViewModel(IDialogService dialogs, Category
     partial void OnSelectedCategoryChanged(Category? value)
     {
         if (value is null) return;
+        SelectedColor = value.Color;
         Editing = new Category { Id = value.Id, Name = value.Name, Description = value.Description, IsActive = value.IsActive, Course = value.Course, AgeRestricted = value.AgeRestricted };
     }
+
+    /// <summary>The colours to pick from for its cards on the touch register.</summary>
+    public IReadOnlyList<string> Palette => CategoryColors.Palette;
+
+    /// <summary>The colour picked; null for an automatic one.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAutomaticColor))]
+    public partial string? SelectedColor { get; set; }
+
+    public bool IsAutomaticColor => SelectedColor is null;
+
+    [RelayCommand]
+    private void AutomaticColor() => SelectedColor = null;
 
     public IReadOnlyList<Course> Courses { get; } = Enum.GetValues<Course>();
 
@@ -106,12 +121,14 @@ public sealed partial class CategoriesViewModel(IDialogService dialogs, Category
     private void New()
     {
         SelectedCategory = null;
+        SelectedColor = null;
         Editing = new Category();
     }
 
     [RelayCommand]
     private Task SaveAsync() => RunAsync(async () =>
     {
+        Editing.Color = SelectedColor;
         var saved = await categories.SaveAsync(Editing);
         await LoadAsync(saved.Id);
         Dialogs.Toast(Loc.T("Common.Saved"));

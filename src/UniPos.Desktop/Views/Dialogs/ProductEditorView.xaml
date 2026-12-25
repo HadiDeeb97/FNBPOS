@@ -37,6 +37,30 @@
                     <TextBlock Text="{l:T ProductEditor.CategoryRequired}" Style="{StaticResource FieldLabel}" />
                     <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" DisplayMemberPath="Name" />
 
+                    <!-- Shown on its card on the touch register -->
+                    <TextBlock Text="{l:T ProductEditor.Photo}" Style="{StaticResource FieldLabel}" />
+                    <DockPanel>
+                        <Border Width="120" Height="90" CornerRadius="10" BorderThickness="1" BorderBrush="{StaticResource BorderBrush}" Background="{StaticResource SurfaceAltBrush}" Margin="0,0,12,0">
+                            <Grid>
+                                <TextBlock Text="&#xE722;" Style="{StaticResource Icon}" FontSize="24" Foreground="{StaticResource SubtleTextBrush}"
+                                           Visibility="{Binding HasPhoto, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+                                <Border CornerRadius="9" Visibility="{Binding HasPhoto, Converter={StaticResource BoolToVis}}">
+                                    <Border.Background>
+                                        <ImageBrush ImageSource="{Binding Photo}" Stretch="UniformToFill" />
+                                    </Border.Background>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="{l:T Logo.Choose}" Command="{Binding ChoosePhotoCommand}" />
+                                <Button Content="{l:T Common.Remove}" Style="{StaticResource GhostButton}" Foreground="{StaticResource DangerBrush}" Command="{Binding RemovePhotoCommand}" Margin="0"
+                                        Visibility="{Binding HasPhoto, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                            <TextBlock Text="{l:T ProductEditor.PhotoHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+
                     <!-- Several items at one price: what can be picked is on the right -->
                     <StackPanel Margin="0,14,0,0" Visibility="{Binding ShowComboChoice, Converter={StaticResource BoolToVis}}">
                         <CheckBox IsChecked="{Binding IsCombo}">

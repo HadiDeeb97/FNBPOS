@@ -26,6 +26,7 @@
             <conv:DateTextConverter x:Key="DateText" />
             <conv:PaymentMethodsConverter x:Key="PaymentMethods" />
             <conv:OneLineConverter x:Key="OneLine" />
+            <conv:HexBrushConverter x:Key="HexBrush" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

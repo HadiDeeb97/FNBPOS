@@ -128,6 +128,10 @@ namespace UniPos.Data.Migrations
                     b.Property<bool>("AgeRestricted")
                         .HasColumnType("bit");
 
+                    b.Property<string>("Color")
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)");
+
                     b.Property<int>("Course")
                         .HasColumnType("int");
 
@@ -1354,6 +1358,24 @@ namespace UniPos.Data.Migrations
                     b.HasIndex("ModifierGroupId");
 
                     b.ToTable("ProductModifierGroups");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.ProductPhoto", b =>
+                {
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("Image")
+                        .IsRequired()
+                        .HasMaxLength(524288)
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("ProductId");
+
+                    b.ToTable("ProductPhotos");
                 });
 
             modelBuilder.Entity("UniPos.Core.Entities.PurchaseOrder", b =>
@@ -3008,6 +3030,15 @@ namespace UniPos.Data.Migrations
                     b.Navigation("ModifierGroup");
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("UniPos.Core.Entities.ProductPhoto", b =>
+                {
+                    b.HasOne("UniPos.Core.Entities.Product", null)
+                        .WithOne()
+                        .HasForeignKey("UniPos.Core.Entities.ProductPhoto", "ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("UniPos.Core.Entities.PurchaseOrder", b =>
