@@ -280,6 +280,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     [RelayCommand]
+    private void OpenManual()
+    {
+        IsUserMenuOpen = false;
+        UserManual.Open(Dialogs);
+    }
+
+    [RelayCommand]
     private void ShowLicense()
     {
         IsUserMenuOpen = false;

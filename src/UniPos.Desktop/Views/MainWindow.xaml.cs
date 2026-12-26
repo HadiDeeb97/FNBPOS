@@ -1,7 +1,9 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using UniPos.Core.Localization;
 using UniPos.Desktop.Infrastructure;
+using UniPos.Desktop.ViewModels.Dialogs;
 
 namespace UniPos.Desktop.Views;
 
@@ -49,6 +51,17 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, Next);
         }
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, Next);
+    }
+
+    /// <summary>F1: the keyboard shortcuts, and a button for the user manual.</summary>
+    private static void ShowHelp(IDialogService dialogs)
+    {
+        var help = new MessageDialogViewModel(dialogs, MessageKind.Info, Loc.T("Shell.ShortcutsTitle"), Loc.T("Shell.ShortcutsHelp"))
+        {
+            ExtraText = Loc.T("Shell.Manual"),
+        };
+        dialogs.ShowDialog(help);
+        if (help.ExtraChosen) UserManual.Open(dialogs);
     }
 
     /// <summary>
@@ -149,7 +162,7 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             if (App.Services.GetService(typeof(IDialogService)) is IDialogService dialogs)
-                dialogs.Info(UniPos.Core.Localization.Loc.T("Shell.ShortcutsHelp"), UniPos.Core.Localization.Loc.T("Shell.ShortcutsTitle"));
+                ShowHelp(dialogs);
         }
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract or Key.D0 or Key.NumPad0)
         {

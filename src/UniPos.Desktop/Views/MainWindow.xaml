@@ -162,6 +162,12 @@
                                             <TextBlock Text="{l:T Logo.MenuItem}" Margin="8,0,0,0" />
                                         </StackPanel>
                                     </Button>
+                                    <Button Style="{StaticResource MenuItemButton}" Command="{Binding OpenManualCommand}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE897;" Style="{StaticResource Icon}" Width="22" />
+                                            <TextBlock Text="{l:T Shell.Manual}" Margin="8,0,0,0" />
+                                        </StackPanel>
+                                    </Button>
                                     <Button Style="{StaticResource MenuItemButton}" Command="{Binding ShowLicenseCommand}">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="&#xE8D7;" Style="{StaticResource Icon}" Width="22" />

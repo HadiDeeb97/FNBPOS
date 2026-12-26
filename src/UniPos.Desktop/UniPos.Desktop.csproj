@@ -37,6 +37,8 @@
     <None Update="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <!-- The user manual, opened from the app (UserManual). Made by docs/manual/build.py. -->
+    <None Include="..\..\docs\UniPOS-Manual-*.pdf" Link="Manual\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

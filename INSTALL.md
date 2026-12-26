@@ -78,8 +78,8 @@ Keep notes out of this file (put commands in this guide instead).
 dotnet publish src/UniPos.Desktop -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 ```
 
-The `publish` folder holds `UniPOS.exe` and `appsettings.json` (the `.pdb` files are only for diagnosing
-crashes; they can be left out). The customer's PC doesn't need .NET.
+The `publish` folder holds `UniPOS.exe`, `appsettings.json` and the `Manual` folder, which the **User manual** button opens
+(the `.pdb` files are only for diagnosing crashes; they can be left out). The customer's PC doesn't need .NET.
 
 A release build starts a **new customer with an empty database** (no demo items, customers or users); the setup screen can
 add a sample menu to start from. For a demo PC only, add `"SeedDemoData": true` under `"Pos"` in `publish\appsettings.json` before the first start.
@@ -158,8 +158,8 @@ What depends on the shop's own PC and devices can only be tested there. Sign in 
 12. The test sales stay in the history and in today's report. To leave none, **delete** them in **Sales history** *before* step 10
     (only while their shift is open, and not once something was refunded).
 
-Then give the staff the user manual, in English ([UniPOS-Manual-en.pdf](docs/UniPOS-Manual-en.pdf)) or Arabic
-([UniPOS-Manual-ar.pdf](docs/UniPOS-Manual-ar.pdf)): printed, or copied to the desktop of the till.
+Then show the staff where the user manual is: press your name → **User manual**. It opens in the language of the app. To print it,
+use [the English one](docs/UniPOS-Manual-en.pdf) or [the Arabic one](docs/UniPOS-Manual-ar.pdf).
 
 If anything fails, `%LocalAppData%\UniPOS\startup-errors.log` (start-up problems) and `slow-searches.log`
 (slow searches) in the same folder help find out why (type `%LocalAppData%\UniPOS` in Explorer's address bar).

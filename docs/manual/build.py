@@ -144,23 +144,27 @@ class Manual:
 <section class="toc"><h2 class="plain">{w['contents']}</h2>{toc}</section>
 {body}</body></html>"""
 
-    def print(self, target, pages):
+    def print(self, pages):
+        """The PDF as bytes. The browser reports success even when it wrote nothing, so it prints to a new, empty place."""
         self.toc = []
         source = HERE / f".manual.{self.lang}.html"
         source.write_text(self.page(pages), "utf-8")
         try:
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+                pdf = Path(profile) / "manual.pdf"
                 subprocess.run([BROWSER, "--headless", "--disable-gpu", f"--user-data-dir={profile}", "--no-pdf-header-footer",
                                 "--generate-pdf-document-outline", "--virtual-time-budget=10000",
-                                f"--print-to-pdf={target}", source.as_uri()], check=True, capture_output=True, timeout=120)
+                                f"--print-to-pdf={pdf}", source.as_uri()], check=True, capture_output=True, timeout=120)
+                if not pdf.exists(): raise SystemExit("The browser made no PDF. Try again.")
+                return pdf.read_bytes()
         finally:
             source.unlink()
 
     def build(self):
         self.source = (HERE / f"manual.{self.lang}.md").read_text("utf-8")
         target = HERE.parent / f"UniPOS-Manual-{self.lang}.pdf"
-        self.print(target, {})
-        self.print(target, chapter_pages(target.read_bytes()))  # again, now with the page numbers in the contents
+        # Twice: the second time with the page numbers in the contents.
+        target.write_bytes(self.print(chapter_pages(self.print({}))))
         unused = sorted({p.stem for p in (HERE / "img" / self.lang).glob("*.jpg")} - self.used)
         print(f"{target.name}: {len(self.toc)} entries, {target.stat().st_size / 1e6:.1f} MB", f"(pictures not used: {', '.join(unused)})" if unused else "")
 

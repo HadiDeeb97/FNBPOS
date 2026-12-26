@@ -39,6 +39,7 @@ Press your name at the bottom of the side menu to:
 - change the language, or make the text bigger or smaller
 - [[Shell.ChangePassword]]
 - set [[Pin.Change]], a short number for changing user quickly: 4 to 8 digits, or 6 to 8 for managers and admins
+- open this manual on the till: [[Shell.Manual]]
 - [[Shell.SignOut]]
 
 ### Changing user quickly

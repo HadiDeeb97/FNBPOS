@@ -37,6 +37,8 @@
             </StackPanel>
         </DockPanel>
         <StackPanel Style="{StaticResource DialogFooter}">
+            <Button Content="{Binding ExtraText}" Command="{Binding ChooseExtraCommand}"
+                    Visibility="{Binding ExtraText, Converter={StaticResource HasValueToVis}}" />
             <Button Content="{Binding SecondaryText}" Command="{Binding DeclineCommand}" IsCancel="True"
                     Visibility="{Binding IsQuestion, Converter={StaticResource BoolToVis}}" />
             <Button x:Name="PrimaryButton" Content="{Binding PrimaryText}" Style="{StaticResource PrimaryButton}" Command="{Binding AcceptCommand}"
