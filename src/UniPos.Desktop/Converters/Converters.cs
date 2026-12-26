@@ -2,6 +2,7 @@ using System.Collections;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
+using System.Windows.Media;
 using UniPos.Core;
 using UniPos.Core.Entities;
 using UniPos.Core.Localization;
@@ -264,6 +265,25 @@ public sealed class OneLineConverter : IValueConverter
         value is string text
             ? string.Join(" · ", text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             : "";
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>"#0F766E" → that colour (a category's); nothing for anything else.</summary>
+public sealed class HexBrushConverter : IValueConverter
+{
+    private static readonly Dictionary<string, SolidColorBrush> Brushes = [];
+
+    public static SolidColorBrush? For(string? color)
+    {
+        if (Core.Menu.CategoryColors.Normalize(color) is not { } hex) return null;
+        if (Brushes.TryGetValue(hex, out var known)) return known;
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        return Brushes[hex] = brush;
+    }
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => For(value as string);
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 }

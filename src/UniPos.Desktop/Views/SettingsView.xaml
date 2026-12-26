@@ -412,7 +412,17 @@
                     <Border x:Name="SecScreen" Style="{StaticResource Section}">
                         <StackPanel>
                             <TextBlock Text="{l:T Display.ScreenSection}" Style="{StaticResource SectionTitle}" TextWrapping="Wrap" />
-                            <TextBlock Text="{l:T Display.TextSize}" Style="{StaticResource Label}" />
+                            <TextBlock Text="{l:T Display.Register}" Style="{StaticResource Label}" />
+                            <Border Style="{StaticResource SegmentGroup}">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource SegmentButton}" GroupName="RegisterLayout" Content="{l:T Display.RegisterTouch}" IsChecked="{Binding TouchRegister}" />
+                                    <RadioButton Style="{StaticResource SegmentButton}" GroupName="RegisterLayout" Content="{l:T Display.RegisterKeyboard}"
+                                                 IsChecked="{Binding TouchRegister, Converter={StaticResource Not}}" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="{l:T Display.RegisterHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,8,16,0" />
+
+                            <TextBlock Text="{l:T Display.TextSize}" Style="{StaticResource Label}" Margin="0,16,0,5" />
                             <StackPanel Orientation="Horizontal">
                                 <Button Command="{Binding TextSmallerCommand}" ToolTip="{l:T Shell.TextSmaller}" Content="{l:T Shell.TextSmallerSymbol}" FontSize="12" MinWidth="48" Margin="0" />
                                 <TextBlock Text="{Binding TextSizeText}" MinWidth="64" TextAlignment="Center" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" />

@@ -1,4 +1,7 @@
 {
+  "Categories.Color": "اللون في شاشة البيع",
+  "Categories.ColorAutomatic": "تلقائي",
+  "Categories.ColorHint": "لون زر الفئة وبطاقات أصنافها في شاشة البيع باللمس. اتركه من دون اختيار ليُحدَّد تلقائياً.",
   "Categories.Deactivated": "ما زالت منتجات تستخدم هذه الفئة، لذلك تم إيقافها بدلاً من حذفها.",
   "Categories.DeleteConfirm": "حذف الفئة '{0}'؟",
   "Categories.Details": "بيانات الفئة",

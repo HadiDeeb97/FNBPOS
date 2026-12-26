@@ -140,6 +140,11 @@ public sealed partial class CartItemViewModel : ObservableObject
     public partial string? Note { get; set; }
 
     public bool HasNote => !string.IsNullOrEmpty(Note);
+
+    /// <summary>On the touch register: tapped, so what can be done with it is shown under it.</summary>
+    [ObservableProperty]
+    public partial bool IsOpen { get; set; }
+
     /// <summary>The price charged: the shelf price, or the one the cashier typed in the price box.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PriceText), nameof(PriceChanged), nameof(DealText))]

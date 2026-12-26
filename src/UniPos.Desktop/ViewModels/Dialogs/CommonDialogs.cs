@@ -18,6 +18,7 @@ public sealed partial class PromptViewModel(IDialogService dialogs, string title
 {
     public override string Title { get; } = title;
     public string Message { get; } = message;
+    public PromptKind Kind { get; } = kind;
 
     [ObservableProperty]
     public partial string Value { get; set; } = initialValue;
@@ -27,7 +28,7 @@ public sealed partial class PromptViewModel(IDialogService dialogs, string title
     [RelayCommand]
     private void Ok()
     {
-        if (kind == PromptKind.Text)
+        if (Kind == PromptKind.Text)
         {
             if (string.IsNullOrWhiteSpace(Value)) return;
             Close(true);
@@ -40,7 +41,7 @@ public sealed partial class PromptViewModel(IDialogService dialogs, string title
             Dialogs.Warning(Loc.T("Prompt.InvalidNumber"));
             return;
         }
-        if (kind == PromptKind.Integer && number != Math.Truncate(number))
+        if (Kind == PromptKind.Integer && number != Math.Truncate(number))
         {
             Dialogs.Warning(Loc.T("Prompt.InvalidWholeNumber"));
             return;

@@ -539,6 +539,21 @@ public sealed partial class SettingsViewModel(IDialogService dialogs, SettingsSe
         await Online.LoadAsync();
     }
 
+    // ---- Register of this PC ----
+
+    /// <summary>Item cards for a touch screen, or the list for keyboard and mouse; the register changes the next time it is opened.</summary>
+    public bool TouchRegister
+    {
+        get => LocalPreferences.Current.TouchRegister;
+        set
+        {
+            if (value == LocalPreferences.Current.TouchRegister) return;
+            LocalPreferences.Current.TouchRegister = value;
+            LocalPreferences.Current.Save();
+            OnPropertyChanged();
+        }
+    }
+
     // ---- Font of this PC ----
 
     private List<FontChoice>? _fonts;

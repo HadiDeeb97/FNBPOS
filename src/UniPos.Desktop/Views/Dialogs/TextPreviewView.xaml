@@ -1,7 +1,8 @@
 <UserControl x:Class="UniPos.Desktop.Views.Dialogs.TextPreviewView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:l="clr-namespace:UniPos.Desktop.Localization">
+             xmlns:infra="clr-namespace:UniPos.Desktop.Infrastructure"
+             xmlns:l="clr-namespace:UniPos.Desktop.Localization" infra:TouchSizes.IsEnabled="True">
     <DockPanel>
         <!-- How many copies, on its own row so it is never squeezed out by the buttons. -->
         <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceAltBrush}" CornerRadius="8" Padding="12,8" Margin="0,0,0,12">

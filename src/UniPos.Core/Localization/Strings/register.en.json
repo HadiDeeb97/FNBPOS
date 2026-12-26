@@ -82,5 +82,19 @@
   "Register.Tax": "Tax ({0:0.##}%)",
   "Register.TaxIncluded": "Tax included ({0:0.##}%)",
   "Register.ToggleBrowse": "Show or hide the product list",
-  "Register.Walkin": "Walk-in customer"
+  "Register.Walkin": "Walk-in customer",
+  "Touch.Backspace": "Delete the last digit",
+  "Touch.EmptyOrder": "Tap an item to start the order",
+  "Touch.Hold": "Hold",
+  "Touch.MenuCut": "There are more items than can be shown here. Choose a category, or search.",
+  "Touch.More": "More",
+  "Touch.OnlineOrder": "Online order",
+  "Touch.OutOfStock": "Out of stock",
+  "Touch.PriceFor": "Price for {0}:",
+  "Touch.Quantity": "Quantity",
+  "Touch.RemoveService": "Take the service charge off",
+  "Touch.RestoreService": "Put the service charge back",
+  "Touch.Resume": "Resume an order on hold",
+  "Touch.SearchHint": "Type a name or code, or scan a barcode",
+  "Touch.SelectCustomer": "Select customer"
 }

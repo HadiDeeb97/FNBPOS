@@ -1,4 +1,6 @@
+using System.Windows;
 using System.Windows.Controls;
+using UniPos.Desktop.Infrastructure;
 
 namespace UniPos.Desktop.Views.Dialogs;
 
@@ -9,6 +11,8 @@ public partial class DiscountView : UserControl
         InitializeComponent();
         Loaded += (_, _) =>
         {
+            Pad.TypeInto(ValueBox);
+            if (LocalPreferences.Current.TouchRegister) Pad.Visibility = Visibility.Visible;
             ValueBox.Focus();
             ValueBox.SelectAll();
         };

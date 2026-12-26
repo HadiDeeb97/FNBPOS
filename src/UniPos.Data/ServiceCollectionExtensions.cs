@@ -21,6 +21,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<CategoryService>();
         services.AddSingleton<SupplierService>();
         services.AddSingleton<ProductService>();
+        services.AddSingleton<ProductPhotoService>();
         services.AddSingleton<ModifierService>();
         services.AddSingleton<TimeRuleService>();
         services.AddSingleton<IngredientService>();

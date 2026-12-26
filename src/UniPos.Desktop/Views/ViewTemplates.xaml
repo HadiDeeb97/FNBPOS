@@ -6,7 +6,7 @@
                     xmlns:vd="clr-namespace:UniPos.Desktop.Views.Dialogs">
 
     <!-- Pages -->
-    <DataTemplate DataType="{x:Type vm:SalesViewModel}"><v:SalesView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SalesViewModel}"><v:RegisterView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:TablesViewModel}"><v:TablesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ReturnsViewModel}"><v:ReturnsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:DeliveriesViewModel}"><v:DeliveriesView /></DataTemplate>

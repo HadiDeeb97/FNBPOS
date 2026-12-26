@@ -1,5 +1,6 @@
 using UniPos.Core;
 using UniPos.Core.Entities;
+using UniPos.Core.Menu;
 using Microsoft.EntityFrameworkCore;
 using UniPos.Core.Localization;
 
@@ -34,6 +35,7 @@ public class CategoryService(IDbContextFactory<PosDbContext> factory)
         entity.IsActive = category.IsActive;
         entity.Course = category.Course;
         entity.AgeRestricted = category.AgeRestricted;
+        entity.Color = CategoryColors.Normalize(category.Color);
         await db.SaveChangesAsync(ct);
         return entity;
     }

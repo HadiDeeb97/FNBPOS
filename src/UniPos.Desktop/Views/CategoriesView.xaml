@@ -30,6 +30,43 @@
                     <TextBox Text="{Binding Editing.Name}" />
                     <TextBlock Text="{l:T Common.Description}" Style="{StaticResource FieldLabel}" />
                     <TextBox Text="{Binding Editing.Description}" Style="{StaticResource MultilineBox}" Height="80" />
+                    <!-- Its cards on the touch register -->
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="{l:T Categories.ColorAutomatic}" Style="{StaticResource LinkButton}" Command="{Binding AutomaticColorCommand}" Margin="0" VerticalAlignment="Bottom"
+                                Visibility="{Binding IsAutomaticColor, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+                        <TextBlock Text="{l:T Categories.Color}" Style="{StaticResource FieldLabel}" />
+                    </DockPanel>
+                    <ListBox ItemsSource="{Binding Palette}" SelectedItem="{Binding SelectedColor}" Background="Transparent" BorderThickness="0" Padding="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="6" />
+                            </ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Cursor" Value="Hand" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Ring" CornerRadius="10" BorderThickness="2" BorderBrush="Transparent" Padding="2" Margin="0,0,4,4" Background="Transparent">
+                                                <Border CornerRadius="7" Height="36" Background="{Binding Converter={StaticResource HexBrush}}">
+                                                    <TextBlock x:Name="Tick" Text="&#xE73E;" Style="{StaticResource Icon}" Foreground="White" FontSize="15" Visibility="Collapsed" />
+                                                </Border>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource TextBrush}" />
+                                                    <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                    </ListBox>
+                    <TextBlock Text="{l:T Categories.ColorHint}" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,2,0,0" />
                     <StackPanel Visibility="{Binding ShowCourses, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="{l:T Categories.Course}" Style="{StaticResource FieldLabel}" />
                         <ComboBox ItemsSource="{Binding Courses}" SelectedItem="{Binding Editing.Course}">

@@ -25,7 +25,7 @@ public sealed partial class SalesViewModel
     /// <summary>The table of a new order, before it is first sent; null otherwise.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasTable), nameof(ShowOrderBanner), nameof(OrderTitle), nameof(OrderInfo), nameof(ShowGuests), nameof(ClearText), nameof(KeepOpenText), nameof(KeepOpenTip),
-        nameof(ShowTakeaway), nameof(ShowCallName), nameof(ShowOrderDetails), nameof(ShowOrderSource), nameof(CanKeepOpen))]
+        nameof(ShowTakeaway), nameof(ShowCallName), nameof(ShowOrderDetails), nameof(ShowCustomerRow), nameof(ShowOrderSource), nameof(CanKeepOpen))]
     private partial DiningTable? NewTable { get; set; }
 
     [ObservableProperty]
