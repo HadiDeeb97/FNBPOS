@@ -7,6 +7,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>LicenseMaker</AssemblyName>
     <RootNamespace>UniPos.LicenseMaker</RootNamespace>
+    <ApplicationIcon>..\..\src\UniPos.Desktop\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

@@ -158,6 +158,9 @@ What depends on the shop's own PC and devices can only be tested there. Sign in 
 12. The test sales stay in the history and in today's report. To leave none, **delete** them in **Sales history** *before* step 10
     (only while their shift is open, and not once something was refunded).
 
+Then give the staff the user manual, in English ([UniPOS-Manual-en.pdf](docs/UniPOS-Manual-en.pdf)) or Arabic
+([UniPOS-Manual-ar.pdf](docs/UniPOS-Manual-ar.pdf)): printed, or copied to the desktop of the till.
+
 If anything fails, `%LocalAppData%\UniPOS\startup-errors.log` (start-up problems) and `slow-searches.log`
 (slow searches) in the same folder help find out why (type `%LocalAppData%\UniPOS` in Explorer's address bar).
 

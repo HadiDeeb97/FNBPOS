@@ -67,6 +67,9 @@ public sealed class LocalPreferences
     /// <summary>The installed program put its shortcut on the desktop already (it isn't made again once deleted).</summary>
     public bool DesktopShortcutMade { get; set; }
 
+    /// <summary>Which program icon Windows was last told to show here; see <see cref="ShortcutIcons"/>.</summary>
+    public int ProgramIcon { get; set; }
+
     /// <summary>Text size (zoom) of the POS on this PC: 1 = 100%. Snapped to ZoomSteps when read.</summary>
     public double UiScale { get; set; } = 1.0;
 
