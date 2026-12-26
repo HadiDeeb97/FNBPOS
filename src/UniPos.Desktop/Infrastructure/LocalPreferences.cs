@@ -52,6 +52,9 @@ public sealed class LocalPreferences
     /// <summary>This PC opens on the floor plan instead of the register (a waiters' till).</summary>
     public bool StartOnTables { get; set; }
 
+    /// <summary>The register shows item cards for a touch screen; false is the list for keyboard and mouse.</summary>
+    public bool TouchRegister { get; set; } = true;
+
     /// <summary>Copies of a receipt printed by default on this PC.</summary>
     public int ReceiptCopies { get; set; } = 1;
 

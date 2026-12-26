@@ -1,0 +1,660 @@
+<UserControl x:Class="UniPos.Desktop.Views.SalesTouchView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:UniPos.Desktop.Localization"
+             xmlns:infra="clr-namespace:UniPos.Desktop.Infrastructure"
+             xmlns:c="clr-namespace:UniPos.Desktop.Views.Controls"
+             Focusable="True" FocusVisualStyle="{x:Null}" Background="Transparent" Stylus.IsPressAndHoldEnabled="False" Stylus.IsFlicksEnabled="False">
+    <!-- The register for a touch screen: categories and item cards on one side, the order on the other. The same sale as
+         SalesView. Everything that is tapped is 44 px or more, and nothing takes the keyboard but the boxes one types in. -->
+    <UserControl.InputBindings>
+        <KeyBinding Key="F3" Command="{Binding ChangePriceCommand}" />
+        <KeyBinding Key="F4" Command="{Binding SelectCustomerCommand}" />
+        <KeyBinding Key="F6" Command="{Binding SetQuantityCommand}" />
+        <KeyBinding Key="F7" Command="{Binding LineDiscountCommand}" />
+        <KeyBinding Key="F8" Command="{Binding CartDiscountCommand}" />
+        <KeyBinding Key="F9" Command="{Binding HoldCommand}" />
+        <KeyBinding Key="F10" Command="{Binding ResumeCommand}" />
+        <KeyBinding Key="F11" Command="{Binding OnlineOrderCommand}" />
+        <KeyBinding Key="F12" Command="{Binding PayCommand}" />
+        <KeyBinding Key="S" Modifiers="Control" Command="{Binding KeepOpenCommand}" />
+        <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenOrdersCommand}" />
+    </UserControl.InputBindings>
+
+    <UserControl.Resources>
+        <Style x:Key="TouchButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="MinHeight" Value="48" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="TouchIconButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="44" />
+        </Style>
+        <!-- − and + -->
+        <Style x:Key="StepButton" TargetType="Button" BasedOn="{StaticResource TouchIconButton}">
+            <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}" />
+        </Style>
+        <!-- What can be done with a line, under it: icon over a word -->
+        <Style x:Key="LineAction" TargetType="Button" BasedOn="{StaticResource TouchButton}">
+            <Setter Property="MinHeight" Value="54" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Padding" Value="2" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <!-- A button under More: icon beside the words -->
+        <Style x:Key="MoreButton" TargetType="Button" BasedOn="{StaticResource TouchButton}">
+            <Setter Property="MinHeight" Value="58" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Padding" Value="16,4" />
+            <Setter Property="FontSize" Value="14.5" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <!-- An area with nothing drawn that can be tapped -->
+        <Style x:Key="TapArea" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A category: its colour as a dot, and filled with it while its items are shown -->
+        <Style x:Key="CategoryButton" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" MinHeight="48" MinWidth="72" CornerRadius="12" Padding="14,4" Margin="0,0,8,8" BorderThickness="1"
+                                Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource InputBorderBrush}">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Border x:Name="Dot" Width="12" Height="12" CornerRadius="6" Margin="0,1,8,0" Background="{Binding Converter={StaticResource CategoryBrush}}" />
+                                <TextBlock x:Name="Label" Text="{Binding Name}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
+                                           MaxWidth="190" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.7" />
+                            </Trigger>
+                            <DataTrigger Value="True">
+                                <DataTrigger.Binding>
+                                    <MultiBinding Converter="{StaticResource AllEqual}">
+                                        <Binding />
+                                        <Binding Path="DataContext.BrowseCategory" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                    </MultiBinding>
+                                </DataTrigger.Binding>
+                                <Setter TargetName="Bd" Property="Background" Value="{Binding Converter={StaticResource CategoryBrush}}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{Binding Converter={StaticResource CategoryBrush}}" />
+                                <Setter TargetName="Label" Property="Foreground" Value="{Binding Converter={StaticResource CategoryBrush}, ConverterParameter=text}" />
+                                <Setter TargetName="Dot" Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- An item card: the photo with the name under it, or the category's colour with the name on it -->
+        <Style x:Key="ItemCard" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Frame" CornerRadius="12" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource InputBorderBrush}" BorderThickness="1" />
+                            <Grid x:Name="Face" Margin="1">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <!-- Left to right always, so a photo isn't mirrored in Arabic -->
+                                <Border x:Name="Picture" CornerRadius="11,11,0,0" FlowDirection="LeftToRight" RenderOptions.BitmapScalingMode="HighQuality" Background="{Binding Photo}" Visibility="Collapsed" />
+                                <Border x:Name="Colour" CornerRadius="11,11,0,0" Background="{Binding Color}" Padding="12,10">
+                                    <TextBlock Text="{Binding Row.Product.Name}" Foreground="{Binding TextColor}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
+                                               TextTrimming="CharacterEllipsis" MaxHeight="66" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock x:Name="Name" Grid.Row="1" Text="{Binding Row.Product.Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
+                                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" LineHeight="17" LineStackingStrategy="BlockLineHeight" MaxHeight="34" Margin="10,6,10,0" Visibility="Collapsed" />
+                                <DockPanel Grid.Row="2" Margin="10,5,10,8">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Row.Stock, StringFormat={l:T Register.InStockFormat}}" FontSize="11" Style="{StaticResource MutedText}"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="{Binding Row.Product.TrackStock, Converter={StaticResource BoolToVis}}" />
+                                    <WrapPanel MaxHeight="22" ClipToBounds="True">
+                                        <TextBlock Text="{Binding Row.PriceText}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource PrimaryDarkBrush}" Margin="0,0,6,0" />
+                                        <!-- The normal price during a happy hour -->
+                                        <TextBlock Text="{Binding Row.RegularText}" TextDecorations="Strikethrough" Style="{StaticResource MutedText}" FontSize="11.5" VerticalAlignment="Center"
+                                                   Visibility="{Binding Row.RegularText, Converter={StaticResource HasValueToVis}}" />
+                                    </WrapPanel>
+                                </DockPanel>
+                            </Grid>
+                            <!-- Sold out, out of stock, or when it is served -->
+                            <Border CornerRadius="8" Background="{StaticResource DangerBrush}" Padding="8,3" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                    Visibility="{Binding IsUnavailable, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding Unavailable}" Foreground="White" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            </Border>
+                            <!-- How many are in the order -->
+                            <Border CornerRadius="15" MinWidth="30" Height="30" Padding="8,0" Margin="6" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                    Background="{StaticResource TextBrush}" BorderBrush="White" BorderThickness="2"
+                                    Visibility="{Binding InOrder, Converter={StaticResource HasValueToVis}}">
+                                <TextBlock Text="{Binding InOrder}" Foreground="White" FontSize="13.5" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="Press" CornerRadius="12" Background="#0F172A" Opacity="0" IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding HasPhoto}" Value="True">
+                                <Setter TargetName="Picture" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Name" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Colour" Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding InOrder, Converter={StaticResource HasValueToVis}}" Value="Visible">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource TextBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsUnavailable}" Value="True">
+                                <Setter TargetName="Face" Property="Opacity" Value="0.35" />
+                            </DataTrigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Press" Property="Opacity" Value="0.15" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CardList" TargetType="ItemsControl">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <infra:CardPanel MinItemWidth="150" ItemHeight="150" Gap="10" Margin="0,0,4,0" />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <Button Style="{StaticResource ItemCard}" CommandParameter="{Binding Row}"
+                                Command="{Binding DataContext.PickProductCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Scrolled with a finger -->
+        <Style x:Key="FingerScroll" TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="PanningMode" Value="VerticalOnly" />
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+            <EventSetter Event="ManipulationBoundaryFeedback" Handler="OnScrollEnd" />
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <c:OpenOrderBanner DockPanel.Dock="Top" Touch="True" Margin="0,0,0,12" Visibility="{Binding ShowOrderBanner, Converter={StaticResource BoolToVis}}" />
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="400" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ============================== Items ============================== -->
+            <DockPanel>
+                <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" Margin="0,0,0,12" Visibility="{Binding ShowNoShift, Converter={StaticResource BoolToVis}}">
+                    <DockPanel>
+                        <TextBlock Text="&#xE7BA;" Style="{StaticResource Icon}" Foreground="{StaticResource WarningBrush}" FontSize="16" Margin="0,0,10,0" VerticalAlignment="Top" />
+                        <StackPanel>
+                            <TextBlock Text="{l:T Register.NoShiftTitle}" FontWeight="SemiBold" />
+                            <TextBlock Text="{l:T Register.NoShiftHint}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Always there; a third row of them peeks out when there are more to scroll to -->
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                    <Button x:Name="SearchButton" DockPanel.Dock="Right" Style="{StaticResource TouchIconButton}" Width="48" Height="48" Content="&#xE721;" FontSize="18" VerticalAlignment="Top"
+                            BorderBrush="{StaticResource InputBorderBrush}" Background="{StaticResource SurfaceBrush}" ToolTip="{l:T Common.Search}" Click="OnSearchTapped" />
+                    <ScrollViewer Style="{StaticResource FingerScroll}" MaxHeight="134">
+                        <ItemsControl ItemsSource="{Binding BrowseCategories}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource CategoryButton}" CommandParameter="{Binding}"
+                                            Command="{Binding DataContext.PickCategoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+
+                <!-- Opened by its button, or by typing on a keyboard -->
+                <DockPanel x:Name="SearchRow" DockPanel.Dock="Top" Margin="0,0,0,12" Visibility="Collapsed">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource TouchIconButton}" Width="48" Height="48" Margin="8,0,0,0" Content="&#xE711;" Click="OnSearchClosed"
+                            BorderBrush="{StaticResource InputBorderBrush}" Background="{StaticResource SurfaceBrush}" ToolTip="{l:T Common.Close}" />
+                    <TextBox x:Name="SearchBox" Style="{StaticResource SearchBox}" MinHeight="48" Tag="{l:T Touch.SearchHint}"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+                </DockPanel>
+
+                <Grid>
+                    <!-- The menu -->
+                    <Grid Visibility="{Binding IsSearchOpen, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                        <ScrollViewer Style="{StaticResource FingerScroll}">
+                            <StackPanel>
+                                <ItemsControl Style="{StaticResource CardList}" ItemsSource="{Binding Cards}" />
+                                <TextBlock Text="{l:T Touch.MenuCut}" Style="{StaticResource MutedText}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,16"
+                                           Visibility="{Binding IsMenuCut, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </ScrollViewer>
+                        <TextBlock Text="{l:T Register.NoProducts}" Style="{StaticResource MutedText}" FontSize="14.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Visibility="{Binding Cards, Converter={StaticResource HasValueToVis}, ConverterParameter=invert}" />
+                    </Grid>
+                    <!-- What the search found -->
+                    <Grid Visibility="{Binding IsSearchOpen, Converter={StaticResource BoolToVis}}">
+                        <ScrollViewer Style="{StaticResource FingerScroll}">
+                            <ItemsControl Style="{StaticResource CardList}" ItemsSource="{Binding ResultCards}" />
+                        </ScrollViewer>
+                        <TextBlock Text="{Binding SearchMessage}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" Visibility="{Binding SearchMessage, Converter={StaticResource HasValueToVis}}" />
+                    </Grid>
+                </Grid>
+            </DockPanel>
+
+            <!-- ============================== The order ============================== -->
+            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="0">
+                <Grid>
+                    <DockPanel Margin="12">
+                        <!-- Customer: on a line of their own once chosen; until then a button beside the name to call, where that is shown -->
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding ShowCustomerRow, Converter={StaticResource BoolToVis}}">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource TouchIconButton}" Content="&#xE711;" Command="{Binding ClearCustomerCommand}" ToolTip="{l:T Common.Remove}"
+                                    Visibility="{Binding HasCustomer, Converter={StaticResource BoolToVis}}" />
+                            <Button Style="{StaticResource TapArea}" MinHeight="44" Command="{Binding SelectCustomerCommand}">
+                                <DockPanel>
+                                    <Border Style="{StaticResource Avatar}" Width="36" Height="36" CornerRadius="18" Margin="0,0,10,0" Background="{StaticResource HoverBrush}">
+                                        <TextBlock Text="&#xE77B;" Style="{StaticResource Icon}" FontSize="15" Foreground="{StaticResource MutedTextBrush}" />
+                                    </Border>
+                                    <Grid VerticalAlignment="Center">
+                                        <StackPanel Visibility="{Binding HasCustomer, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{Binding Customer.FullName}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Customer.LoyaltyPoints, StringFormat={l:T Register.PointsFormat}}" FontSize="12" Style="{StaticResource MutedText}" Margin="0,0,10,0" />
+                                                <TextBlock Text="{Binding Customer.StoreCredit, Converter={StaticResource SaleMoney}, StringFormat={l:T Register.CreditFormat}}" FontSize="12" Style="{StaticResource MutedText}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <StackPanel Visibility="{Binding HasCustomer, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                                            <TextBlock Text="{l:T Register.Walkin}" FontSize="14" FontWeight="SemiBold" />
+                                            <TextBlock Text="{l:T Touch.SelectCustomer}" Foreground="{StaticResource PrimaryBrush}" FontSize="12" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DockPanel>
+                            </Button>
+                        </DockPanel>
+
+                        <!-- Eat in or takeaway, and the name or pager to call the order by -->
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding ShowOrderDetails, Converter={StaticResource BoolToVis}}">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource TouchIconButton}" Width="48" Height="48" Margin="8,0,0,0" Content="&#xE8FA;" FontSize="18" Command="{Binding SelectCustomerCommand}"
+                                    BorderBrush="{StaticResource InputBorderBrush}" ToolTip="{l:T Touch.SelectCustomer}" Visibility="{Binding HasCustomer, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+                            <Border DockPanel.Dock="Left" Style="{StaticResource SegmentGroup}" Margin="0,0,8,0" Visibility="{Binding ShowTakeaway, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource SegmentButton}" GroupName="TouchOrderType" Content="{l:T Enum.OrderType.EatIn}" Focusable="False" MinHeight="44" MinWidth="84"
+                                                 IsChecked="{Binding IsTakeaway, Converter={StaticResource Not}}" />
+                                    <RadioButton Style="{StaticResource SegmentButton}" GroupName="TouchOrderType" Content="{l:T Enum.OrderType.Takeaway}" Focusable="False" MinHeight="44" MinWidth="84"
+                                                 IsChecked="{Binding IsTakeaway}" />
+                                </StackPanel>
+                            </Border>
+                            <TextBox Text="{Binding CallName, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Register.CallNameHint}" MaxLength="60" MinHeight="48"
+                                     Visibility="{Binding ShowCallName, Converter={StaticResource BoolToVis}}" />
+                        </DockPanel>
+
+                        <!-- An online order: where from, its fee and courier -->
+                        <Border DockPanel.Dock="Top" Margin="0,0,0,8" CornerRadius="10" Padding="12,4,4,4" Background="{StaticResource PrimaryLightBrush}"
+                                Visibility="{Binding IsOnline, Converter={StaticResource BoolToVis}}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource TouchIconButton}" Content="&#xE711;" Command="{Binding InStoreCommand}" ToolTip="{l:T Register.BackToInStore}" />
+                                <Button Style="{StaticResource TapArea}" MinHeight="44" Command="{Binding OnlineOrderCommand}">
+                                    <StackPanel>
+                                        <TextBlock FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}" Text="{Binding Channel, Converter={StaticResource EnumDisplay}, StringFormat={l:T Register.OnlineFrom}}" />
+                                        <TextBlock Text="{Binding DeliveryFee, Converter={StaticResource SaleMoney}, StringFormat={l:T Register.DeliveryFormat}}" Style="{StaticResource MutedText}" FontSize="12" />
+                                        <TextBlock Text="{Binding Courier, StringFormat={l:T Register.CourierFormat}}" Style="{StaticResource MutedText}" FontSize="12"
+                                                   Visibility="{Binding Courier, Converter={StaticResource HasValueToVis}}" />
+                                    </StackPanel>
+                                </Button>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- Pay, and what is used for almost every order -->
+                        <Button DockPanel.Dock="Bottom" Style="{StaticResource BigPayButton}" Focusable="False" Command="{Binding PayCommand}" IsEnabled="{Binding HasItems}" Margin="0,8,0,0"
+                                Visibility="{Binding CanTakePayments, Converter={StaticResource BoolToVis}}" HorizontalContentAlignment="Stretch">
+                            <DockPanel LastChildFill="False" Margin="6,0">
+                                <TextBlock DockPanel.Dock="Left" Text="{l:T Register.Pay}" VerticalAlignment="Center" />
+                                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding TotalText}" FontSize="24" FontWeight="Bold" HorizontalAlignment="Right" />
+                                    <TextBlock Text="{Binding OtherTotalText}" FontSize="13.5" Opacity="0.9" HorizontalAlignment="Right" Margin="0,-2,0,0"
+                                               Visibility="{Binding ShowLbp, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Button>
+                        <!-- Pay later: keep the order open (or send what was added to it), the open orders, and the bill -->
+                        <UniformGrid DockPanel.Dock="Bottom" Columns="3" Margin="0,8,-8,0" Visibility="{Binding ShowOpenOrders, Converter={StaticResource BoolToVis}}">
+                            <Button Style="{StaticResource TouchButton}" Command="{Binding KeepOpenCommand}" IsEnabled="{Binding CanKeepOpen}" Margin="0,0,8,0"
+                                    Background="{StaticResource PrimaryLightBrush}" BorderBrush="{StaticResource PrimaryBrush}" Foreground="{StaticResource PrimaryDarkBrush}">
+                                <TextBlock Text="{Binding KeepOpenText}" TextAlignment="Center" TextWrapping="Wrap" />
+                            </Button>
+                            <Button Style="{StaticResource TouchButton}" Command="{Binding OpenOrdersCommand}" Margin="0,0,8,0">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource Badge}" Margin="6,0,0,0" VerticalAlignment="Center"
+                                            Visibility="{Binding OpenOrderCount, Converter={StaticResource HasValueToVis}}">
+                                        <TextBlock Text="{Binding OpenOrderCount}" Foreground="White" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Text="{l:T Orders.ButtonList}" TextAlignment="Center" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Button>
+                            <Button Style="{StaticResource TouchButton}" Command="{Binding PrintBillCommand}" Margin="0,0,8,0">
+                                <TextBlock Text="{l:T Orders.ButtonBill}" TextAlignment="Center" TextWrapping="Wrap" />
+                            </Button>
+                        </UniformGrid>
+                        <UniformGrid DockPanel.Dock="Bottom" Columns="3" Margin="0,8,-8,0">
+                            <Button Style="{StaticResource TouchButton}" Command="{Binding CartDiscountCommand}" Margin="0,0,8,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8EC;" Style="{StaticResource Icon}" FontSize="16" Margin="0,0,7,0" />
+                                    <TextBlock Text="{l:T Common.Discount}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource TouchButton}" Command="{Binding HoldCommand}" Margin="0,0,8,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE769;" Style="{StaticResource Icon}" FontSize="16" Margin="0,0,7,0" />
+                                    <TextBlock Text="{l:T Touch.Hold}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource TouchButton}" Command="{Binding ToggleMoreCommand}" Margin="0,0,8,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE712;" Style="{StaticResource Icon}" FontSize="16" Margin="0,0,7,0" />
+                                    <TextBlock Text="{l:T Touch.More}" />
+                                    <!-- Orders on hold wait under Resume -->
+                                    <Border Style="{StaticResource Badge}" Margin="7,0,0,0" VerticalAlignment="Center" Visibility="{Binding HeldCount, Converter={StaticResource HasValueToVis}}">
+                                        <TextBlock Text="{Binding HeldCount}" Foreground="White" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+                        <!-- A waiter's till has no Pay button to show the total on -->
+                        <DockPanel DockPanel.Dock="Bottom" Margin="2,4,2,0" Visibility="{Binding CanTakePayments, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding TotalText}" FontSize="24" FontWeight="Bold" />
+                            <TextBlock Text="{l:T Common.Total}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <!-- What the total is made of, in small: only what there is -->
+                        <WrapPanel DockPanel.Dock="Bottom" Margin="2,6,0,0" TextElement.FontSize="12.5" Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
+                            <WrapPanel.Resources>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Orientation" Value="Horizontal" />
+                                    <Setter Property="Margin" Value="0,0,14,1" />
+                                </Style>
+                                <Style x:Key="Amount" TargetType="TextBlock">
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                    <Setter Property="Margin" Value="5,0,0,0" />
+                                </Style>
+                            </WrapPanel.Resources>
+                            <StackPanel>
+                                <TextBlock Text="{Binding ItemCount, StringFormat={l:T Display.Items}}" Style="{StaticResource MutedText}" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding ShowSubtotal, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{l:T Common.Subtotal}" Style="{StaticResource MutedText}" />
+                                <TextBlock Text="{Binding Totals.Subtotal, Converter={StaticResource SaleMoney}}" Style="{StaticResource Amount}" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding Totals.DiscountTotal, Converter={StaticResource HasValueToVis}}">
+                                <TextBlock Text="{l:T Common.Discounts}" Foreground="{StaticResource SuccessBrush}" />
+                                <TextBlock Text="{Binding Totals.DiscountTotal, Converter={StaticResource SaleMoney}, ConverterParameter=minus}" Style="{StaticResource Amount}" Foreground="{StaticResource SuccessBrush}" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding ShowServiceCharge, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding ServiceChargeLabel}" Style="{StaticResource MutedText}" />
+                                <TextBlock Text="{Binding Totals.ServiceCharge, Converter={StaticResource SaleMoney}}" Style="{StaticResource Amount}" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding Totals.TaxTotal, Converter={StaticResource HasValueToVis}}">
+                                <TextBlock Text="{Binding TaxLabel}" Style="{StaticResource MutedText}" />
+                                <TextBlock Text="{Binding Totals.TaxTotal, Converter={StaticResource SaleMoney}}" Style="{StaticResource Amount}" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding IsOnline, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{l:T Register.Delivery}" Style="{StaticResource MutedText}" />
+                                <TextBlock Text="{Binding DeliveryFee, Converter={StaticResource SaleMoney}}" Style="{StaticResource Amount}" />
+                            </StackPanel>
+                        </WrapPanel>
+
+                        <!-- The sale's note, when it has one -->
+                        <Button DockPanel.Dock="Bottom" Style="{StaticResource TapArea}" MinHeight="44" Command="{Binding ToggleMoreCommand}"
+                                Visibility="{Binding OrderNotes, Converter={StaticResource HasValueToVis}}">
+                            <DockPanel>
+                                <TextBlock Text="&#xE70B;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource PrimaryDarkBrush}" Margin="2,0,8,0" />
+                                <TextBlock Text="{Binding OrderNotes, Converter={StaticResource OneLine}}" FontStyle="Italic" Foreground="{StaticResource PrimaryDarkBrush}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                        </Button>
+
+                        <!-- The lines -->
+                        <Grid>
+                            <ScrollViewer Style="{StaticResource FingerScroll}">
+                                <ItemsControl x:Name="Lines" ItemsSource="{Binding Items}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border CornerRadius="10" BorderThickness="1" Margin="0,0,2,6" Padding="10,5,6,5">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{StaticResource SurfaceAltBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                                                                <Setter Property="Background" Value="{StaticResource PrimaryLightBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <!-- Quantity; an item the kitchen has only shows it -->
+                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Button Content="−" Style="{StaticResource StepButton}" CommandParameter="{Binding}"
+                                                                    Visibility="{Binding IsSent, Converter={StaticResource BoolToVis}, ConverterParameter=invert}"
+                                                                    Command="{Binding DataContext.DecreaseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                                            <TextBlock Text="{Binding Quantity}" MinWidth="34" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" FontSize="16" />
+                                                            <Button Content="+" Style="{StaticResource StepButton}" CommandParameter="{Binding}"
+                                                                    Visibility="{Binding IsSent, Converter={StaticResource BoolToVis}, ConverterParameter=invert}"
+                                                                    Command="{Binding DataContext.IncreaseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                                        </StackPanel>
+                                                        <Button Style="{StaticResource TapArea}" MinHeight="46" Padding="0,2,8,2" CommandParameter="{Binding}" Click="OnLineTapped"
+                                                                Command="{Binding DataContext.ToggleLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding ProductName}" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap" />
+                                                                <TextBlock Text="{Binding Options}" FontSize="12.5" TextWrapping="Wrap" Visibility="{Binding Options, Converter={StaticResource HasValueToVis}}" />
+                                                                <TextBlock Text="{Binding Note, StringFormat={l:T Register.LineNoteShown}}" FontSize="12.5" FontStyle="Italic" Foreground="{StaticResource PrimaryDarkBrush}"
+                                                                           TextWrapping="Wrap" Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
+                                                                <WrapPanel>
+                                                                    <TextBlock Text="{Binding Total, Converter={StaticResource SaleMoney}}" FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}" Margin="0,0,8,0" />
+                                                                    <!-- Another price than the menu's, and what was taken off -->
+                                                                    <TextBlock Text="{Binding ShelfPrice, Converter={StaticResource SaleMoney}}" TextDecorations="Strikethrough" Style="{StaticResource MutedText}" FontSize="12"
+                                                                               VerticalAlignment="Center" Margin="0,0,8,0" Visibility="{Binding PriceChanged, Converter={StaticResource BoolToVis}}" />
+                                                                    <TextBlock Text="{Binding DiscountDisplay}" FontSize="12" Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" />
+                                                                </WrapPanel>
+                                                                <TextBlock Text="{Binding DealText}" FontSize="12" Foreground="{StaticResource SuccessBrush}" TextWrapping="Wrap"
+                                                                           Visibility="{Binding DealText, Converter={StaticResource HasValueToVis}}" />
+                                                                <WrapPanel>
+                                                                    <Border Style="{StaticResource Chip}" Padding="7,1" Margin="0,3,4,0" Background="{StaticResource HoverBrush}" HorizontalAlignment="Left"
+                                                                            Visibility="{Binding IsAtKitchen, Converter={StaticResource BoolToVis}}">
+                                                                        <TextBlock Text="{l:T Orders.SentItem}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource MutedTextBrush}" />
+                                                                    </Border>
+                                                                    <!-- On the order but waiting for its course -->
+                                                                    <Border Style="{StaticResource Chip}" Padding="7,1" Margin="0,3,4,0" Background="{StaticResource WarningLightBrush}" HorizontalAlignment="Left"
+                                                                            Visibility="{Binding IsHeld, Converter={StaticResource BoolToVis}}">
+                                                                        <StackPanel Orientation="Horizontal" TextElement.Foreground="#92400E" TextElement.FontSize="11.5" TextElement.FontWeight="SemiBold">
+                                                                            <TextBlock Text="{Binding CourseText}" Margin="0,0,5,0" />
+                                                                            <TextBlock Text="{l:T Orders.HeldItem}" />
+                                                                        </StackPanel>
+                                                                    </Border>
+                                                                    <!-- A new item's course, and whether it waits -->
+                                                                    <Border Style="{StaticResource Chip}" Padding="7,1" Margin="0,3,4,0" Background="{StaticResource HoverBrush}" HorizontalAlignment="Left">
+                                                                        <Border.Visibility>
+                                                                            <MultiBinding Converter="{StaticResource AllTrueToVis}">
+                                                                                <Binding Path="DataContext.ShowCourses" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                                                <Binding Path="IsSent" Converter="{StaticResource Not}" />
+                                                                                <Binding Path="IsOpen" Converter="{StaticResource Not}" />
+                                                                                <Binding Path="HasCourse" />
+                                                                            </MultiBinding>
+                                                                        </Border.Visibility>
+                                                                        <StackPanel Orientation="Horizontal" TextElement.Foreground="{StaticResource MutedTextBrush}" TextElement.FontSize="11.5" TextElement.FontWeight="SemiBold">
+                                                                            <TextBlock Text="{Binding CourseText}" Margin="0,0,5,0" />
+                                                                            <TextBlock Text="{Binding HoldText}" />
+                                                                        </StackPanel>
+                                                                    </Border>
+                                                                    <Border Style="{StaticResource Chip}" Padding="7,1" Margin="0,3,4,0" Background="{StaticResource DangerLightBrush}" HorizontalAlignment="Left"
+                                                                            Visibility="{Binding IsBelowCost, Converter={StaticResource BoolToVis}}">
+                                                                        <TextBlock Text="{Binding BelowCostText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}" />
+                                                                    </Border>
+                                                                </WrapPanel>
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </DockPanel>
+                                                    <!-- A new item's course, and whether it goes now: tap to change either -->
+                                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
+                                                        <StackPanel.Visibility>
+                                                            <MultiBinding Converter="{StaticResource AllTrueToVis}">
+                                                                <Binding Path="DataContext.ShowCourses" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                                <Binding Path="IsSent" Converter="{StaticResource Not}" />
+                                                                <Binding Path="IsOpen" />
+                                                            </MultiBinding>
+                                                        </StackPanel.Visibility>
+                                                        <Button Style="{StaticResource TouchButton}" Content="{Binding CourseText}" ToolTip="{l:T Orders.CourseTip}" MinHeight="44" MinWidth="96" Margin="0,0,6,0" CommandParameter="{Binding}"
+                                                                Command="{Binding DataContext.NextCourseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                                        <Button Style="{StaticResource TouchButton}" Content="{Binding HoldText}" ToolTip="{l:T Orders.HoldTip}" MinHeight="44" MinWidth="96" CommandParameter="{Binding}"
+                                                                Visibility="{Binding HasCourse, Converter={StaticResource BoolToVis}}"
+                                                                Command="{Binding DataContext.ToggleHoldCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                                    </StackPanel>
+                                                    <!-- What can be done with the line, once tapped -->
+                                                    <Border Visibility="{Binding IsOpen, Converter={StaticResource BoolToVis}}">
+                                                    <UniformGrid Rows="1" Margin="-4,6,-6,3" DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                                        <Button Style="{StaticResource LineAction}" Command="{Binding SetQuantityCommand}"
+                                                                Visibility="{Binding SelectedItem.IsSent, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                                                            <StackPanel>
+                                                                <TextBlock Text="&#xE8EF;" Style="{StaticResource Icon}" FontSize="16" HorizontalAlignment="Center" Margin="0,0,0,3" />
+                                                                <TextBlock Text="{l:T Touch.Quantity}" TextAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                        <Button Style="{StaticResource LineAction}" Command="{Binding LineNoteCommand}"
+                                                                Visibility="{Binding SelectedItem.IsSent, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                                                            <StackPanel>
+                                                                <TextBlock Text="&#xE70B;" Style="{StaticResource Icon}" FontSize="16" HorizontalAlignment="Center" Margin="0,0,0,3" />
+                                                                <TextBlock Text="{l:T Common.Note}" TextAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                        <Button Style="{StaticResource LineAction}" Command="{Binding LineDiscountCommand}">
+                                                            <StackPanel>
+                                                                <TextBlock Text="&#xE8EC;" Style="{StaticResource Icon}" FontSize="16" HorizontalAlignment="Center" Margin="0,0,0,3" />
+                                                                <TextBlock Text="{l:T Common.Discount}" TextAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                        <Button Style="{StaticResource LineAction}" Command="{Binding ChangePriceCommand}">
+                                                            <StackPanel>
+                                                                <TextBlock Text="&#xE70F;" Style="{StaticResource Icon}" FontSize="16" HorizontalAlignment="Center" Margin="0,0,0,3" />
+                                                                <TextBlock Text="{l:T Common.Price}" TextAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                        <Button Style="{StaticResource LineAction}" Command="{Binding RemoveItemCommand}" CommandParameter="{x:Null}" Foreground="{StaticResource DangerBrush}">
+                                                            <StackPanel>
+                                                                <TextBlock Text="&#xE74D;" Style="{StaticResource Icon}" FontSize="16" HorizontalAlignment="Center" Margin="0,0,0,3" />
+                                                                <TextBlock Text="{l:T Common.Remove}" TextAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </UniformGrid>
+                                                    </Border>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"
+                                        Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                                <Border Width="64" Height="64" CornerRadius="32" Background="{StaticResource PrimaryLightBrush}" HorizontalAlignment="Center">
+                                    <TextBlock Text="&#xE7BF;" Style="{StaticResource Icon}" FontSize="27" Foreground="{StaticResource PrimaryBrush}" />
+                                </Border>
+                                <TextBlock Text="{l:T Touch.EmptyOrder}" Style="{StaticResource MutedText}" FontSize="14.5" Margin="0,10,0,0" TextAlignment="Center" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+                    </DockPanel>
+
+                    <!-- ============================== More ============================== -->
+                    <!-- Over the whole order, its note at the top: Windows' keyboard covers the bottom of the screen -->
+                    <Border Background="{StaticResource SurfaceBrush}" CornerRadius="12" Padding="16,12" Visibility="{Binding IsMoreOpen, Converter={StaticResource BoolToVis}}">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource TouchIconButton}" Content="&#xE711;" Command="{Binding ToggleMoreCommand}" ToolTip="{l:T Common.Close}" />
+                                <TextBlock Text="{l:T Touch.More}" Style="{StaticResource SectionTitle}" FontSize="17" Margin="0" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <ScrollViewer Style="{StaticResource FingerScroll}">
+                                <StackPanel>
+                                    <TextBlock Text="{l:T Register.Note}" Style="{StaticResource FieldLabel}" />
+                                    <TextBox Text="{Binding OrderNotes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource MultilineBox}" Height="96" MaxLength="1000" Tag="{l:T Register.NoteHint}" Margin="0,0,0,16" />
+                                    <Button Style="{StaticResource MoreButton}" Command="{Binding RunMoreCommand}" CommandParameter="{Binding ResumeCommand}">
+                                        <DockPanel>
+                                            <TextBlock Text="&#xE768;" Style="{StaticResource Icon}" FontSize="18" Width="34" TextAlignment="Left" />
+                                            <Border DockPanel.Dock="Right" Style="{StaticResource Badge}" VerticalAlignment="Center" Visibility="{Binding HeldCount, Converter={StaticResource HasValueToVis}}">
+                                                <TextBlock Text="{Binding HeldCount}" Foreground="White" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="{l:T Touch.Resume}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource MoreButton}" Command="{Binding RunMoreCommand}" CommandParameter="{Binding OnlineOrderCommand}"
+                                            Visibility="{Binding ShowOrderSource, Converter={StaticResource BoolToVis}}">
+                                        <DockPanel>
+                                            <TextBlock Text="&#xE7B8;" Style="{StaticResource Icon}" FontSize="18" Width="34" TextAlignment="Left" />
+                                            <TextBlock Text="{l:T Touch.OnlineOrder}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource MoreButton}" Command="{Binding RunMoreCommand}" CommandParameter="{Binding OpenDrawerCommand}"
+                                            Visibility="{Binding HasCashDrawer, Converter={StaticResource BoolToVis}}">
+                                        <DockPanel>
+                                            <TextBlock Text="&#xE8C7;" Style="{StaticResource Icon}" FontSize="18" Width="34" TextAlignment="Left" />
+                                            <TextBlock Text="{l:T Drawer.Open}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource MoreButton}" Command="{Binding RunMoreCommand}" CommandParameter="{Binding ToggleServiceChargeCommand}"
+                                            Visibility="{Binding ShowServiceCharge, Converter={StaticResource BoolToVis}}">
+                                        <DockPanel>
+                                            <TextBlock Text="&#xE8EE;" Style="{StaticResource Icon}" FontSize="18" Width="34" TextAlignment="Left" />
+                                            <Grid VerticalAlignment="Center">
+                                                <TextBlock Text="{l:T Touch.RemoveService}" Visibility="{Binding IsServiceChargeRemoved, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+                                                <TextBlock Text="{l:T Touch.RestoreService}" Visibility="{Binding IsServiceChargeRemoved, Converter={StaticResource BoolToVis}}" />
+                                            </Grid>
+                                        </DockPanel>
+                                    </Button>
+                                    <!-- Clears the sale, or puts an open order away -->
+                                    <Button Style="{StaticResource MoreButton}" Foreground="{StaticResource DangerBrush}" Command="{Binding RunMoreCommand}" CommandParameter="{Binding ClearCartCommand}">
+                                        <DockPanel>
+                                            <TextBlock Text="&#xE74D;" Style="{StaticResource Icon}" FontSize="18" Width="34" TextAlignment="Left" />
+                                            <TextBlock Text="{Binding ClearText}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Button>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+    </DockPanel>
+</UserControl>

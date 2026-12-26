@@ -27,7 +27,7 @@ public sealed partial class SalesViewModel
     [NotifyPropertyChangedFor(nameof(HasOrder), nameof(OrderInfo), nameof(KeepOpenText), nameof(KeepOpenTip), nameof(ShowOpenOrders),
         nameof(ShowOrderSource), nameof(IsBillPrinted), nameof(ClearText), nameof(HasTable), nameof(ShowOrderBanner), nameof(OrderTitle),
         nameof(ShowGuests), nameof(GuestsText), nameof(ServerText), nameof(HasHeld), nameof(FireText), nameof(ShowTakeaway), nameof(ShowCallName),
-        nameof(ShowOrderDetails), nameof(ShowSeat), nameof(ShowUnseat), nameof(CanKeepOpen))]
+        nameof(ShowOrderDetails), nameof(ShowCustomerRow), nameof(ShowSeat), nameof(ShowUnseat), nameof(CanKeepOpen))]
     [NotifyCanExecuteChangedFor(nameof(JoinOrderCommand), nameof(PrintBillCommand), nameof(SplitBillCommand), nameof(CancelOrderCommand), nameof(ChangeServerCommand))]
     public partial Order? ActiveOrder { get; private set; }
 

@@ -43,9 +43,10 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         IDialogService dialogs, ProductService products, SalesService sales, CustomerService customers,
         SettingsService settings, UserService users, CategoryService categories, Session session, PrintService print,
         INavigationService navigation, DeliveryService deliveries, ShiftService shifts, KitchenPrinter kitchenPrinter,
-        OrderService orders, TimeRuleService timeRules, FloorPlanService floor)
+        OrderService orders, TimeRuleService timeRules, FloorPlanService floor, ProductPhotos photos)
         : base(dialogs)
     {
+        _photos = photos;
         _timeRules = timeRules;
         _floor = floor;
         _orders = orders;
@@ -82,6 +83,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
                 OnPropertyChanged(nameof(ShowTakeaway));
                 OnPropertyChanged(nameof(ShowCallName));
                 OnPropertyChanged(nameof(ShowOrderDetails));
+                OnPropertyChanged(nameof(ShowCustomerRow));
                 OnPropertyChanged(nameof(ShowOpenOrders));
                 OnPropertyChanged(nameof(ShowCourses));
                 OnPropertyChanged(nameof(ShowSeat));
@@ -131,7 +133,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
     public partial string? SearchMessage { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasCustomer))]
+    [NotifyPropertyChangedFor(nameof(HasCustomer), nameof(ShowCustomerRow))]
     public partial Customer? Customer { get; set; }
 
     public bool HasCustomer => Customer is not null;
@@ -233,7 +235,12 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         {
             await _browse.RunNowAsync(
                 ct => _products.SearchAsync(null, categoryId, includeInactive: false, ct, max: MaxTiles + 50),
-                found => BrowseProducts = ToRows(found).Take(MaxTiles).ToList());
+                found =>
+                {
+                    var rows = ToRows(found);
+                    IsMenuCut = rows.Count > MaxTiles;
+                    BrowseProducts = rows.Take(MaxTiles).ToList();
+                });
         }
         catch (Exception ex)
         {
@@ -700,7 +707,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
 
     /// <summary>In store, or the channel of an online order (WhatsApp, Instagram...).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsOnline), nameof(ShowOrderSource), nameof(ShowTakeaway), nameof(ShowOrderDetails), nameof(GrandTotal), nameof(TotalText), nameof(OtherTotalText))]
+    [NotifyPropertyChangedFor(nameof(IsOnline), nameof(ShowOrderSource), nameof(ShowTakeaway), nameof(ShowOrderDetails), nameof(ShowCustomerRow), nameof(GrandTotal), nameof(TotalText), nameof(OtherTotalText))]
     public partial SalesChannel Channel { get; set; } = SalesChannel.InStore;
 
     partial void OnChannelChanged(SalesChannel value) => OnPricingChanged(); // delivery prices, and no service charge
@@ -1032,6 +1039,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
         OrderNotes = null;
         Courier = null;
         DeliveryReference = null;
+        IsMoreOpen = false;
         SearchText = "";
         HideResults();
         _approvedByUserId = null;
@@ -1157,6 +1165,7 @@ public sealed partial class SalesViewModel : ViewModelBase, IPageViewModel
             OnPropertyChanged(nameof(TotalText));
             OnPropertyChanged(nameof(OtherTotalText));
             OnPropertyChanged(nameof(RateText));
+            UpdateCards();
         }
         finally
         {

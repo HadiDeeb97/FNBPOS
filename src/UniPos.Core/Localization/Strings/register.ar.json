@@ -82,5 +82,18 @@
   "Register.Tax": "الضريبة ({0:0.##}%)",
   "Register.TaxIncluded": "شامل الضريبة ({0:0.##}%)",
   "Register.ToggleBrowse": "إظهار أو إخفاء قائمة المنتجات",
-  "Register.Walkin": "زبون عابر"
+  "Register.Walkin": "زبون عابر",
+  "Touch.EmptyOrder": "اضغط على صنف لبدء الطلب",
+  "Touch.Hold": "تعليق",
+  "Touch.MenuCut": "هناك أصناف أكثر مما يمكن عرضه هنا. اختر فئة أو ابحث.",
+  "Touch.More": "المزيد",
+  "Touch.OnlineOrder": "طلب أونلاين",
+  "Touch.OutOfStock": "نفد من المخزون",
+  "Touch.PriceFor": "سعر {0}:",
+  "Touch.Quantity": "الكمية",
+  "Touch.RemoveService": "إزالة رسم الخدمة",
+  "Touch.RestoreService": "إعادة رسم الخدمة",
+  "Touch.Resume": "استئناف طلب معلّق",
+  "Touch.SearchHint": "اكتب اسماً أو رمزاً، أو امسح باركود",
+  "Touch.SelectCustomer": "اختيار زبون"
 }
