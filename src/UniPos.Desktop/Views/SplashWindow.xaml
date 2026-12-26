@@ -14,9 +14,7 @@
         TextOptions.TextFormattingMode="Display">
     <Grid Margin="32">
         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-            <Border Width="64" Height="64" CornerRadius="18" Background="{StaticResource PrimaryBrush}" HorizontalAlignment="Center">
-                <TextBlock Text="&#xE719;" Style="{StaticResource Icon}" FontSize="30" Foreground="White" />
-            </Border>
+            <Image Source="{StaticResource AppLogo}" Width="72" Height="72" HorizontalAlignment="Center" />
             <TextBlock Text="{l:T Shell.AppName}" Foreground="White" FontSize="18" FontWeight="SemiBold" Margin="0,18,0,4" HorizontalAlignment="Center" />
             <TextBlock x:Name="StatusText" Text="{l:T Startup.Connecting}" Foreground="{StaticResource SidebarTextBrush}" HorizontalAlignment="Center"
                        TextWrapping="Wrap" TextAlignment="Center" MaxWidth="356" />

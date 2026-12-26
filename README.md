@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" alt="" width="72">
+
 # UniPOS
 
 A Windows point-of-sale system for places that serve food and drinks: crepe shops, fast food, cafés, bakeries, restaurants,
@@ -9,6 +11,9 @@ Built with **C# / .NET 10 (LTS) / WPF** (MVVM) and **Entity Framework Core + SQL
 
 > UniPOS grew out of the Clothing Store POS. It has its own program name, database, folders and license keys, so both can
 > run on one PC without touching each other.
+
+**How to use it:** the user manual, with pictures, in [English](docs/UniPOS-Manual-en.pdf) and [Arabic](docs/UniPOS-Manual-ar.pdf). 
+In the app: press your name → **User manual**.
 
 To install it for a customer, follow [INSTALL.md](INSTALL.md). Contents of this file: [features](#features) ·
 [getting started](#getting-started-for-developers) · [licensing](#licensing-selling-the-app) ·
@@ -66,7 +71,8 @@ UniPOS.sln
 ├── src/UniPos.Desktop     The WPF app (CommunityToolkit.Mvvm, Microsoft.Extensions.Hosting)
 ├── tests/UniPos.Tests     xUnit tests against a real SQL Server
 ├── tools/                 License Maker (for the vendor only) and its command-line version
-└── cloud/reports-worker   The online reports website (Cloudflare Worker + D1), published by the POS for each shop
+├── cloud/reports-worker   The online reports website (Cloudflare Worker + D1), published by the POS for each shop
+└── docs/                  The logo, the user manual in two languages, and what the manual is made from
 ```
 
 All business rules (prices, stock, discount limits, payments, refunds, drawers) live in the `UniPos.Data` services and are
@@ -256,8 +262,8 @@ Save the companies and drivers once under **Deliveries → Companies & drivers**
 * Words match in any order, each anywhere: `cheese chicken` finds "Chicken & cheese crepe".
 * Arabic spelling variants match each other (أ إ آ ا, ة ه, ى ي), Arabic digits work like Western ones, and a phone number is
   found however it is typed.
-* **F1** lists every shortcut. The most used on the register: F2 search, F4 customer, F6 quantity, F7/F8 discounts, F9/F10
-  hold and resume, F11 online order, F12 pay, Ctrl+S keep open or send, Ctrl+O open orders.
+* **F1** lists every shortcut and opens the user manual. The most used on the register: F2 search, F4 customer, F6 quantity,
+  F7/F8 discounts, F9/F10 hold and resume, F11 online order, F12 pay, Ctrl+S keep open or send, Ctrl+O open orders.
 
 ### Several tills
 
@@ -315,6 +321,9 @@ export POS_TEST_SQLSERVER='Server=localhost;User Id=sa;Password=Your_password1;T
 
 * **Texts:** every one is in `src/UniPos.Core/Localization/Strings`, in an `.en.json` and an `.ar.json` file with the same keys. Tests
   check that both exist and that no screen has text written into it.
+* **The user manual:** change `docs/manual/manual.en.md` and `manual.ar.md`, then run `python docs/manual/build.py` to make both PDFs
+  again (needs Python 3 and Microsoft Edge); every build puts them in the `Manual` folder next to the program. Names of buttons and pages come from the app's texts, and the version from
+  `Directory.Build.props`. The pictures in `docs/manual/img` show a demo place; replace one when its screen changes.
 * **A new feature switch:** add it to `Feature`, to `Presets` (which places start with it) and to `FeatureSet`, with its name and
   hint in the texts.
 * **The online reports website** has its own README in `cloud/reports-worker`. When what the POS uploads changes shape, raise

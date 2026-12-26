@@ -37,6 +37,17 @@ public sealed partial class MessageDialogViewModel(IDialogService dialogs, Messa
     public string PrimaryText => YesText ?? (IsQuestion ? Loc.T("Common.Yes") : Loc.T("Common.Ok"));
     public string SecondaryText => NoText ?? Loc.T("Common.No");
 
+    /// <summary>One more button, apart from the others, which also closes the window; the caller then reads <see cref="ExtraChosen"/>.</summary>
+    public string? ExtraText { get; init; }
+    public bool ExtraChosen { get; private set; }
+
+    [RelayCommand]
+    private void ChooseExtra()
+    {
+        ExtraChosen = true;
+        Close(false);
+    }
+
     [RelayCommand]
     private void Accept() => Close(true);
 

@@ -63,6 +63,13 @@ public partial class LocalizationTests
         Assert.Empty(missing);
     }
 
+    [Theory]
+    [InlineData(Loc.English)]
+    [InlineData(Loc.Arabic)]
+    public void Every_language_has_a_user_manual(string language) =>
+        // The app opens it by this name (UserManual), and the build copies it next to the program.
+        Assert.True(File.Exists(Path.Combine(Root, "docs", $"UniPOS-Manual-{language}.pdf")));
+
     [Fact]
     public void Line_breaks_are_real_line_breaks_not_backslash_n()
     {

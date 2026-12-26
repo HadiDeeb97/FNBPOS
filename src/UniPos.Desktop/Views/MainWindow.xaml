@@ -76,15 +76,12 @@
                     <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE700;" Foreground="{StaticResource SidebarTextBrush}"
                             Command="{Binding ToggleSidebarCommand}" ToolTip="{l:T Shell.ToggleSidebar}" />
                     <StackPanel Orientation="Horizontal" Style="{StaticResource ExpandedOnly}">
-                        <Border Width="38" Height="38" CornerRadius="10" Background="{StaticResource PrimaryBrush}" ClipToBounds="True">
-                            <Grid>
-                                <TextBlock Text="&#xE719;" Style="{StaticResource Icon}" FontSize="18" Foreground="White"
-                                           Visibility="{Binding Branding.HasLogo, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
-                                <Border CornerRadius="10" Background="White" Visibility="{Binding Branding.HasLogo, Converter={StaticResource BoolToVis}}">
-                                    <Image Source="{Binding Branding.Icon}" Stretch="Uniform" Margin="3" RenderOptions.BitmapScalingMode="HighQuality" />
-                                </Border>
-                            </Grid>
-                        </Border>
+                        <Grid Width="38" Height="38">
+                            <Image Source="{StaticResource AppLogo}" Visibility="{Binding Branding.HasLogo, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+                            <Border CornerRadius="10" Background="White" Visibility="{Binding Branding.HasLogo, Converter={StaticResource BoolToVis}}">
+                                <Image Source="{Binding Branding.Icon}" Stretch="Uniform" Margin="3" RenderOptions.BitmapScalingMode="HighQuality" />
+                            </Border>
+                        </Grid>
                         <StackPanel VerticalAlignment="Center" Margin="10,0,0,0">
                             <TextBlock Text="{Binding StoreName}" Foreground="White" FontSize="14.5" FontWeight="SemiBold"
                                        TextTrimming="CharacterEllipsis" MaxWidth="128" />
@@ -163,6 +160,12 @@
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="&#xEB9F;" Style="{StaticResource Icon}" Width="22" />
                                             <TextBlock Text="{l:T Logo.MenuItem}" Margin="8,0,0,0" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource MenuItemButton}" Command="{Binding OpenManualCommand}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE897;" Style="{StaticResource Icon}" Width="22" />
+                                            <TextBlock Text="{l:T Shell.Manual}" Margin="8,0,0,0" />
                                         </StackPanel>
                                     </Button>
                                     <Button Style="{StaticResource MenuItemButton}" Command="{Binding ShowLicenseCommand}">

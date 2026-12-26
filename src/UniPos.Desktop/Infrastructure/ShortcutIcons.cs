@@ -16,6 +16,9 @@ public static class ShortcutIcons
 {
     private static readonly string Folder = AppIdentity.LocalFolder;
 
+    /// <summary>Raised whenever app.ico changes (2 = the cup, 2.11.0).</summary>
+    private const int ProgramIcon = 2;
+
     /// <summary>
     /// Each logo gets its own icon file ("store-logo-1a2b3c4d.ico"): Windows remembers icons by file name, so a new logo
     /// written over the old file kept showing the old picture.
@@ -81,7 +84,14 @@ public static class ShortcutIcons
                 // e.g. a shortcut for all users without permission to change it
             }
         }
-        if (changed) SHChangeNotify(0x08000000 /* SHCNE_ASSOCCHANGED */, 0, null, null); // and every icon shown
+        // An update can bring a new program icon under the same file name: Windows keeps showing the old one until told.
+        var newProgramIcon = LocalPreferences.Current.ProgramIcon != ProgramIcon;
+        if (changed || newProgramIcon) SHChangeNotify(0x08000000 /* SHCNE_ASSOCCHANGED */, 0, null, null); // and every icon shown
+        if (newProgramIcon)
+        {
+            LocalPreferences.Current.ProgramIcon = ProgramIcon;
+            LocalPreferences.Current.Save();
+        }
 
         // Icon files of earlier logos are no longer used (one Windows still has open is left for next time).
         foreach (var old in Directory.Exists(Folder) ? Directory.GetFiles(Folder, "store-logo*.ico") : [])
