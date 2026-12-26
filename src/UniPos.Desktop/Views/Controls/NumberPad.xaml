@@ -1,0 +1,30 @@
+<UserControl x:Class="UniPos.Desktop.Views.Controls.NumberPad"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:UniPos.Desktop.Localization"
+             xmlns:text="clr-namespace:UniPos.Core.Text;assembly=UniPos.Core"
+             Focusable="False" FlowDirection="LeftToRight" Stylus.IsPressAndHoldEnabled="False">
+    <!-- Number keys for a till without a keyboard; the same order as the PIN keys, in every language -->
+    <StackPanel Margin="-3">
+        <UniformGrid Columns="3">
+            <Button Style="{StaticResource PadButton}" Click="OnKey" Tag="1" Content="1" />
+            <Button Style="{StaticResource PadButton}" Click="OnKey" Tag="2" Content="2" />
+            <Button Style="{StaticResource PadButton}" Click="OnKey" Tag="3" Content="3" />
+            <Button Style="{StaticResource PadButton}" Click="OnKey" Tag="4" Content="4" />
+            <Button Style="{StaticResource PadButton}" Click="OnKey" Tag="5" Content="5" />
+            <Button Style="{StaticResource PadButton}" Click="OnKey" Tag="6" Content="6" />
+            <Button Style="{StaticResource PadButton}" Click="OnKey" Tag="7" Content="7" />
+            <Button Style="{StaticResource PadButton}" Click="OnKey" Tag="8" Content="8" />
+            <Button Style="{StaticResource PadButton}" Click="OnKey" Tag="9" Content="9" />
+            <Button x:Name="PointKey" Style="{StaticResource PadButton}" Click="OnKey" Tag="." FontWeight="Bold" />
+            <Button Style="{StaticResource PadButton}" Click="OnKey" Tag="0" Content="0" />
+            <Button x:Name="ThousandKey" Style="{StaticResource PadButton}" Click="OnKey" Tag="000" Content="000" />
+        </UniformGrid>
+        <UniformGrid Rows="1">
+            <Button Style="{StaticResource PadButton}" Click="OnKey" Tag="{x:Static text:NumberKeys.Clear}" Content="{l:T Pin.Clear}" FontSize="14" />
+            <Button Style="{StaticResource PadButton}" Click="OnKey" Tag="{x:Static text:NumberKeys.Back}" ToolTip="{l:T Touch.Backspace}">
+                <TextBlock Text="&#xE750;" Style="{StaticResource Icon}" FontSize="20" />
+            </Button>
+        </UniformGrid>
+    </StackPanel>
+</UserControl>

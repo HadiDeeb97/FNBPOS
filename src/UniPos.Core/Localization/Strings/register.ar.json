@@ -83,6 +83,7 @@
   "Register.TaxIncluded": "شامل الضريبة ({0:0.##}%)",
   "Register.ToggleBrowse": "إظهار أو إخفاء قائمة المنتجات",
   "Register.Walkin": "زبون عابر",
+  "Touch.Backspace": "حذف آخر رقم",
   "Touch.EmptyOrder": "اضغط على صنف لبدء الطلب",
   "Touch.Hold": "تعليق",
   "Touch.MenuCut": "هناك أصناف أكثر مما يمكن عرضه هنا. اختر فئة أو ابحث.",

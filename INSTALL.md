@@ -112,8 +112,9 @@ Skip what the place doesn't use. A page that isn't in the side menu is switched 
 | **Settings** | Address, phone and tax number for the receipts; tax included in the prices or added; the service charge (10% at first, only for eating in); backup folder |
 | **Settings → Printers** | This PC's receipt printer, and its cash drawer |
 | **Settings → Kitchen and bar printers** | One line per station (Kitchen, Bar, Drinks...) with its printer. All tills use it; a till that prints elsewhere chooses its own |
-| **Categories**, then **Modifiers** | The groups of the menu; then the questions asked when ordering (size, milk, extras, "no onions") |
-| **Menu** | Each item with its price, its station and its options. Tick *Count in stock* only for cans, bottles and snacks |
+| **Settings → Screen (this PC)** | On every till: *Item cards* for a touch screen (the default), or *List* for a keyboard and mouse |
+| **Categories**, then **Modifiers** | The groups of the menu, each with its colour on the register; then the questions asked when ordering (size, milk, extras, "no onions") |
+| **Menu** | Each item with its price, its station and its options, and a photo if you have one (without it, the card shows the category's colour). Tick *Count in stock* only for cans, bottles and snacks |
 | **Tables** | **Edit floor plan**: the areas, and the tables with their seats |
 | **Happy hour** | Cheaper hours, and menus served only at certain hours |
 | **Ingredients**, then **Recipes** | What the kitchen buys and what a pack costs; then what one of each item uses |
@@ -128,6 +129,9 @@ Build a new `publish` folder and replace every file on the customer's PC **excep
 start the app backs up the database and upgrades it. With several tills, close the app on all of them first and start the
 main PC first; every till must run the same version. The license stays (it's kept in `C:\ProgramData\UniPOS`).
 
+**From a version before 2.10.0:** every till opens with the new touch register. Where a keyboard and mouse are used, choose
+**Settings → Screen (this PC) → Register → List** on that till to get the earlier layout back.
+
 ## 4. Check before handing over (about 15 minutes)
 
 What depends on the shop's own PC and devices can only be tested there. Sign in as admin and go through this once:
@@ -141,6 +145,8 @@ What depends on the shop's own PC and devices can only be tested there. Sign in 
 5. **Register:** sell an item with options and a note for the kitchen, take **cash** with change. Check that the receipt
    prints, the drawer opens, and **each station prints its own ticket**. Do a second sale paid by **card**.
    With a customer display, check that the customer sees the items, the total and the change.
+   **On a touch screen**, check with a finger: the cards and the order scroll, Windows' keyboard doesn't open when you tap a card
+   or a number box, and a scanned can is added without tapping a box first.
 6. **A printer that is off:** switch a kitchen printer off and sell something it makes. The till says the ticket didn't print;
    switch the printer on again and press **Print all waiting** on the **Kitchen tickets** page.
 7. **Open order** (if used): seat a table or keep an order open, add a second round, print the bill, then pay it. Check the

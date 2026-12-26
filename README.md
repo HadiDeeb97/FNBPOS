@@ -45,7 +45,7 @@ later. What is off disappears from the screens, and nothing recorded with it is 
 
 | Area | What it does |
 | --- | --- |
-| **Register** | Pick from the menu or search by name, code or barcode; options ("Large", "oat milk", "no onions") and a note for the kitchen on each item; line and cart discounts with a limit for cashiers; hold and resume |
+| **Register** | Item cards for a touch screen, with photos or colours, or a list for keyboard and mouse: each till chooses. Pick from the menu or search by name, code or barcode; options ("Large", "oat milk", "no onions") and a note for the kitchen on each item; line and cart discounts with a limit for cashiers; hold and resume |
 | **Menu** | Items with a category, price, cost, station and code; modifier groups shared by many items; "sold out for now"; packaged goods can be counted in stock and scanned |
 | **Payments** | Cash in dollars and pounds, card, wallet, store credit and loyalty points, in any mix; a bill split evenly between people; change in either currency; prices typed and shown in dollars or pounds; receipts on 58/80 mm or A4 |
 | **Refunds** | By receipt number, all or part of it, back the way it was paid or as store credit. Managers only |
@@ -160,6 +160,20 @@ decompile; an obfuscator makes it harder). Reinstalling Windows changes the PC's
    Add rounds with **Send**; **Print bill**, then take the payment or split it.
 4. **Closing:** pay out the card tips shown, count the drawer, close the shift and print the Z report. A backup follows.
 
+### The register: touch or keyboard
+
+Each till has its own layout, in **Settings → Screen (this PC) → Register**. Prices, stock, limits and approvals are the same in both.
+
+* **Item cards (touch screen)**, the layout a till starts with. The categories stay on top; tap a card to add the item, and the
+  number on it is how many are in the order. Tap a line of the order for its quantity, note, discount, price or to remove it.
+  **More** has the sale note, resume, online order, the drawer and clear. Quantity, price, discount and payment windows show
+  number keys. For names and notes, use Windows' own touch keyboard.
+* **List (keyboard and mouse):** the menu at the side and the sale as a table, with the F-keys on the buttons.
+* A card shows the item's **photo**, or its **category's colour** when it has none. Choose the photo in the item's window on the
+  **Menu** page (JPEG or PNG; it is cropped and shrunk for you) and the colour on the **Categories** page. A category without a
+  chosen colour gets one of its own, so nothing has to be set up.
+* A scanner works in both. In the touch layout no box has to be selected first.
+
 ### Open orders, tables and courses
 
 * Everything on an open order went to the kitchen. Taking an item off, or cancelling the order, needs a manager and a reason;
@@ -270,6 +284,7 @@ protected against two tills changing them at once; the second one tries again or
 * **Customer display:** a second monitor set to *Extend these displays* in Windows. It shows the items, the total in both
   currencies and the change.
 * **Barcode scanner:** any scanner that types like a keyboard and sends Enter, for packaged goods and receipts.
+* **Touch screen:** any Windows touch screen, 1366 × 768 or more. See [the register](#the-register-touch-or-keyboard).
 
 Card payments are recorded, not processed: take the payment on your card terminal and type its code as the reference.
 

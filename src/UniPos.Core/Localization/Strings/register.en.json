@@ -83,6 +83,7 @@
   "Register.TaxIncluded": "Tax included ({0:0.##}%)",
   "Register.ToggleBrowse": "Show or hide the product list",
   "Register.Walkin": "Walk-in customer",
+  "Touch.Backspace": "Delete the last digit",
   "Touch.EmptyOrder": "Tap an item to start the order",
   "Touch.Hold": "Hold",
   "Touch.MenuCut": "There are more items than can be shown here. Choose a category, or search.",

@@ -4,7 +4,7 @@
              xmlns:l="clr-namespace:UniPos.Desktop.Localization"
              xmlns:conv="clr-namespace:UniPos.Desktop.Converters"
              xmlns:infra="clr-namespace:UniPos.Desktop.Infrastructure"
-             Width="460">
+             Width="460" infra:TouchSizes.IsEnabled="True">
     <StackPanel>
         <TextBlock Text="{l:T OnlineSale.From}" Style="{StaticResource FieldLabel}" Margin="0,0,0,8" />
         <ItemsControl ItemsSource="{Binding Channels}">

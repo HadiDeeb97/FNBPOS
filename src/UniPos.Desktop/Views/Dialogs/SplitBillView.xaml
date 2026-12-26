@@ -1,7 +1,8 @@
 <UserControl x:Class="UniPos.Desktop.Views.Dialogs.SplitBillView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:l="clr-namespace:UniPos.Desktop.Localization">
+             xmlns:infra="clr-namespace:UniPos.Desktop.Infrastructure"
+             xmlns:l="clr-namespace:UniPos.Desktop.Localization" infra:TouchSizes.IsEnabled="True">
     <DockPanel>
         <TextBlock DockPanel.Dock="Top" Text="{l:T Orders.SplitHint}" TextWrapping="Wrap" Margin="0,0,0,12" FontSize="13.5" />
         <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">

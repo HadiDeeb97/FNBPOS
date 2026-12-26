@@ -3,14 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="clr-namespace:UniPos.Desktop.Localization"
              Width="620">
-    <UserControl.Resources>
-        <Style x:Key="PadButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Height" Value="58" />
-            <Setter Property="Margin" Value="4" />
-            <Setter Property="FontSize" Value="20" />
-            <Setter Property="Focusable" Value="False" />
-        </Style>
-    </UserControl.Resources>
     <StackPanel>
         <TextBlock Text="{l:T Pin.None}" TextWrapping="Wrap" FontSize="14" Visibility="{Binding HasNobody, Converter={StaticResource BoolToVis}}" />
         <Grid Visibility="{Binding HasNobody, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
